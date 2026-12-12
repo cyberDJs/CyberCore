@@ -1,4 +1,5 @@
 """Negative-only observation-contract tests, no host execution."""
+
 import hashlib
 import unittest
 from dataclasses import replace
@@ -98,9 +99,7 @@ class OperatorWitnessTests(unittest.TestCase):
         self.assertEqual(self.decide(replace(self.observed, timed_out=True)).verdict, "REJECT")
 
     def test_aborted_execution_rejected(self):
-        self.assertEqual(
-            self.decide(replace(self.observed, docker_ended=False)).verdict, "REJECT"
-        )
+        self.assertEqual(self.decide(replace(self.observed, docker_ended=False)).verdict, "REJECT")
 
     def test_output_truncation_rejected(self):
         self.assertEqual(
