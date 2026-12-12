@@ -216,7 +216,12 @@ def test_broker_peer_uid_gate_rejects_mismatched_uid(tmp_path: Path) -> None:
         try:
             BrokerRoomBackend(socket_path)
         except RuntimeError as exc:
-            assert "failed or was rejected" in str(exc)
+            # A rejected socket can surface as connect/send failure or as EOF
+            # when the broker immediately closes an unauthorized peer.
+            assert str(exc) in {
+                "broker connection failed or was rejected",
+                "broker returned no valid response",
+            }
         else:
             raise AssertionError("mismatched Unix peer UID must fail closed")
     finally:
