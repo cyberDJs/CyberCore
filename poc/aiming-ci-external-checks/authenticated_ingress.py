@@ -4,6 +4,7 @@ Never grants test execution or GitHub Check Runs publication. A real listener
 needs externally authenticated installation identity, persistent outbox queue,
 secure filesystem permissions, replay retention and deployment review.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
