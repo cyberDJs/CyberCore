@@ -1,4 +1,5 @@
 """Synthetic negative tests for the operator-controlled Docker profile executor."""
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -91,8 +92,10 @@ class RunnerTests(unittest.TestCase):
 
     def test_success_is_not_attested_or_check_run(self):
         outputs = [
-            result(0, HEAD.encode()), result(0, b""),
-            result(0, IMAGE.encode()), result(0, b"all tests passed"),
+            result(0, HEAD.encode()),
+            result(0, b""),
+            result(0, IMAGE.encode()),
+            result(0, b"all tests passed"),
             result(0, b""),
         ]
         with patch("isolated_profile_runner._call", side_effect=outputs) as called:
@@ -109,8 +112,10 @@ class RunnerTests(unittest.TestCase):
 
     def test_failure_does_not_get_success(self):
         outputs = [
-            result(0, HEAD.encode()), result(0, b""),
-            result(0, IMAGE.encode()), result(1, b"", b"tests failed"),
+            result(0, HEAD.encode()),
+            result(0, b""),
+            result(0, IMAGE.encode()),
+            result(1, b"", b"tests failed"),
             result(0, b""),
         ]
         with patch("isolated_profile_runner._call", side_effect=outputs):
@@ -119,8 +124,10 @@ class RunnerTests(unittest.TestCase):
 
     def test_post_run_source_change_blocks_result(self):
         outputs = [
-            result(0, HEAD.encode()), result(0, b""),
-            result(0, IMAGE.encode()), result(0, b"passed"),
+            result(0, HEAD.encode()),
+            result(0, b""),
+            result(0, IMAGE.encode()),
+            result(0, b"passed"),
             result(0, b" M source.py"),
         ]
         with patch("isolated_profile_runner._call", side_effect=outputs):
@@ -130,6 +137,7 @@ class RunnerTests(unittest.TestCase):
 
 def result(code, stdout=b"", stderr=b""):
     import subprocess
+
     return subprocess.CompletedProcess(args=[], returncode=code, stdout=stdout, stderr=stderr)
 
 
