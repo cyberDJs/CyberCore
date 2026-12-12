@@ -3,6 +3,7 @@
 This only stores *untrusted local evidence*. It cannot attest sandbox execution,
 authorize a job, contact GitHub, or publish a green CI result.
 """
+
 from __future__ import annotations
 
 import re
@@ -76,11 +77,8 @@ def finish_local_job(
         or HEX64.fullmatch(result.output_sha256) is None
         or type(result.exit_code) is not int
         or not -255 <= result.exit_code <= 255
-        or result.decision != (
-            "LOCAL_SUCCESS_NOT_ATTESTED"
-            if result.exit_code == 0
-            else "LOCAL_FAILURE_NOT_ATTESTED"
-        )
+        or result.decision
+        != ("LOCAL_SUCCESS_NOT_ATTESTED" if result.exit_code == 0 else "LOCAL_FAILURE_NOT_ATTESTED")
     ):
         raise ReceiptRejected("result does not match leased source and profile")
     try:
@@ -97,8 +95,7 @@ def finish_local_job(
                     (job.delivery_hash, job.claim_token, now_seconds),
                 ).fetchone()
                 source = conn.execute(
-                    "SELECT head_sha, state FROM ingress_outbox "
-                    "WHERE delivery_hash=?",
+                    "SELECT head_sha, state FROM ingress_outbox WHERE delivery_hash=?",
                     (job.delivery_hash,),
                 ).fetchone()
                 if (
@@ -131,8 +128,8 @@ def finish_local_job(
                             result.decision,
                         ),
                     )
-                state = "done" if success else (
-                    "dead" if job.attempt >= max_attempts else "pending"
+                state = (
+                    "done" if success else ("dead" if job.attempt >= max_attempts else "pending")
                 )
                 conn.execute(
                     "UPDATE worker_claims SET state=?, claim_token=NULL, "
@@ -155,9 +152,7 @@ def finish_local_job(
                 if interrupt_before_commit:
                     raise RuntimeError("synthetic crash before receipt commit")
                 conn.execute("COMMIT")
-                return LocalReceiptDecision(
-                    "HOLD", "locally_processed_without_trusted_attestation"
-                )
+                return LocalReceiptDecision("HOLD", "locally_processed_without_trusted_attestation")
             except BaseException:
                 conn.execute("ROLLBACK")
                 raise
