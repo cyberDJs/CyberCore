@@ -2,6 +2,7 @@
 
 Returns HOLD, never scheduling permission, signed attestation or Check Runs.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
