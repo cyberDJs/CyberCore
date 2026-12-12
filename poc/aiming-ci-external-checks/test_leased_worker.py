@@ -173,6 +173,18 @@ class LeasedWorkerTests(unittest.TestCase):
                 now_seconds=100, success=True,
             )
 
+    def test_acknowledged_outbox_never_requeued_if_worker_ledger_missing(self):
+        self.enqueue()
+        # Simulate legacy acknowledgement or restoration with no claims table.
+        import sqlite3
+        with sqlite3.connect(self.path) as conn:
+            conn.execute(
+                "UPDATE ingress_outbox SET state='acknowledged' "
+                "WHERE state='pending'"
+            )
+        self.assertIsNone(self.worker.claim(now_seconds=100))
+        self.assertEqual(self.worker.counts(), {})
+
     def test_reservation_survives_without_worker(self):
         self.enqueue()
         self.assertEqual(len(self.outbox.pending()), 1)
