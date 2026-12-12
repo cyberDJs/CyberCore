@@ -1,4 +1,5 @@
 """Synthetic transactional receipt tests; no host Docker or GitHub access."""
+
 import sqlite3
 import tempfile
 import unittest
@@ -40,11 +41,7 @@ class LocalReceiptTests(unittest.TestCase):
             image_id=image,
             exit_code=code,
             output_sha256=OUTPUT,
-            decision=(
-                "LOCAL_SUCCESS_NOT_ATTESTED"
-                if code == 0
-                else "LOCAL_FAILURE_NOT_ATTESTED"
-            ),
+            decision=("LOCAL_SUCCESS_NOT_ATTESTED" if code == 0 else "LOCAL_FAILURE_NOT_ATTESTED"),
         )
 
     def finish(self, result=None, **kw):
@@ -64,8 +61,7 @@ class LocalReceiptTests(unittest.TestCase):
         self.assertEqual(len(self.store.pending()), 0)
         with sqlite3.connect(self.path) as conn:
             receipt = conn.execute(
-                "SELECT source_sha, image_id, local_decision "
-                "FROM local_execution_receipts"
+                "SELECT source_sha, image_id, local_decision FROM local_execution_receipts"
             ).fetchone()
         self.assertEqual(receipt, (HEAD, IMAGE, "LOCAL_SUCCESS_NOT_ATTESTED"))
 
@@ -113,8 +109,10 @@ class LocalReceiptTests(unittest.TestCase):
 
     def test_max_attempts_dead_letter_no_ack(self):
         for attempt in range(1, 4):
-            job = self.job if attempt == 1 else self.worker.claim(
-                now_seconds=100 + attempt * 5, lease_seconds=20
+            job = (
+                self.job
+                if attempt == 1
+                else self.worker.claim(now_seconds=100 + attempt * 5, lease_seconds=20)
             )
             self.finish(self.result(code=2), job=job, now_seconds=101 + attempt * 5)
         self.assertEqual(self.worker.counts()["dead"], 1)
@@ -166,10 +164,7 @@ class LocalReceiptTests(unittest.TestCase):
         self.finish()
         with sqlite3.connect(self.path) as conn:
             columns = {
-                x[1]
-                for x in conn.execute(
-                    "PRAGMA table_info(local_execution_receipts)"
-                ).fetchall()
+                x[1] for x in conn.execute("PRAGMA table_info(local_execution_receipts)").fetchall()
             }
         self.assertNotIn("signed_attestation", columns)
         self.assertNotIn("github_token", columns)
