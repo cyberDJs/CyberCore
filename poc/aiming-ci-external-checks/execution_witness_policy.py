@@ -3,6 +3,7 @@
 Only checks consistency of OBSERVED, independently captured host facts.
 This module is not a trusted controller, signer, or GitHub Check Runs issuer.
 """
+
 from __future__ import annotations
 
 import hashlib
