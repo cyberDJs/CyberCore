@@ -1,4 +1,5 @@
 """Synthetic no-cost transition tests: never bypass required checks."""
+
 import unittest
 
 from free_ci_cutover_contract import (
@@ -45,10 +46,15 @@ class FreeCICutoverTests(unittest.TestCase):
         self.assertFalse(LEGACY_REQUIRED & EXTERNAL_REQUIRED)
 
     def test_all_python_versions_represented(self):
-        self.assertTrue({
-            "aiming/tests-py311", "aiming/tests-py312",
-            "aiming/tests-py313", "aiming/tests-py314",
-        } <= EXTERNAL_REQUIRED)
+        self.assertTrue(
+            {
+                "aiming/tests-py311",
+                "aiming/tests-py312",
+                "aiming/tests-py313",
+                "aiming/tests-py314",
+            }
+            <= EXTERNAL_REQUIRED
+        )
 
     def test_wrong_repository_denied(self):
         self.assertIn("wrong_repo_or_branch", self.inspect(repository="attacker/CyberCore").reasons)
@@ -57,28 +63,41 @@ class FreeCICutoverTests(unittest.TestCase):
         self.assertIn("wrong_repo_or_branch", self.inspect(branch="dev").reasons)
 
     def test_relaxed_ruleset_denied(self):
-        self.assertIn("ruleset_not_active_or_not_expected", self.inspect(enforcement="disabled").reasons)
+        self.assertIn(
+            "ruleset_not_active_or_not_expected", self.inspect(enforcement="disabled").reasons
+        )
 
     def test_wrong_ruleset_denied(self):
-        self.assertIn("ruleset_not_active_or_not_expected", self.inspect(ruleset_name="temporary").reasons)
+        self.assertIn(
+            "ruleset_not_active_or_not_expected", self.inspect(ruleset_name="temporary").reasons
+        )
 
     def test_missing_legacy_required_context_denied(self):
         previous = set(LEGACY_REQUIRED)
         previous.remove("codeql")
-        self.assertIn("legacy_requirements_mismatch", self.inspect(current_required=previous).reasons)
+        self.assertIn(
+            "legacy_requirements_mismatch", self.inspect(current_required=previous).reasons
+        )
 
     def test_extra_legacy_check_denied_pending_reconciliation(self):
         previous = set(LEGACY_REQUIRED)
         previous.add("unplanned")
-        self.assertIn("legacy_requirements_mismatch", self.inspect(current_required=previous).reasons)
+        self.assertIn(
+            "legacy_requirements_mismatch", self.inspect(current_required=previous).reasons
+        )
 
     def test_candidate_missing_quality_denied(self):
         candidate = set(EXTERNAL_REQUIRED)
         candidate.remove("aiming/quality")
-        self.assertIn("incomplete_external_requirements", self.inspect(candidate_required=candidate).reasons)
+        self.assertIn(
+            "incomplete_external_requirements", self.inspect(candidate_required=candidate).reasons
+        )
 
     def test_candidates_cannot_pretend_to_be_old_contexts(self):
-        self.assertIn("incomplete_external_requirements", self.inspect(candidate_required=set(LEGACY_REQUIRED)).reasons)
+        self.assertIn(
+            "incomplete_external_requirements",
+            self.inspect(candidate_required=set(LEGACY_REQUIRED)).reasons,
+        )
 
     def test_bad_head_denied(self):
         self.assertIn("invalid_exact_head", self.inspect(exact_head="123").reasons)
