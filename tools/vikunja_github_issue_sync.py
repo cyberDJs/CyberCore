@@ -55,14 +55,16 @@ def task_payload(repo, issue):
     url = f"https://github.com/{repo}/issues/{number}"
     # Do not import comments, private issue bodies, user identities, or arbitrary Markdown.
     return {"title": f"[{repo.split('/')[-1]} #{number}] {title}",
-            "description": f"Source of truth: {url}\\n\\n{issue_marker(repo, number)}"}
+            "description": f"Source of truth: {url}\n\n{issue_marker(repo, number)}"}
 
 
 def list_project_tasks(base_url, project_id, token):
     found = []
     for page in range(1, MAX_PAGES + 1):
-        endpoint = f"{base_url}/api/v1/projects/{project_id}/tasks?page={page}"
+        endpoint = f"{base_url}/api/v1/projects/{project_id}/tasks?page={page}&per_page=50"
         chunk = fetch_json(endpoint, token)
+        if chunk is None:
+            chunk = []
         if not isinstance(chunk, list):
             raise ValueError("Unexpected Vikunja tasks response")
         found.extend(chunk)
@@ -104,6 +106,7 @@ def main(argv=None):
     parser.add_argument("--project-id", type=int, help="Dedicated shared Vikunja project ID")
     parser.add_argument("--base-url", default="https://tasks.cyberdjs.org")
     parser.add_argument("--apply", action="store_true", help="Create missing tasks only")
+    parser.add_argument("--max-create", type=int, default=1, help="Max new tasks in an apply run (default 1 for canary)")
     args = parser.parse_args(argv)
     if args.base_url != "https://tasks.cyberdjs.org":
         parser.error("Unexpected Vikunja host")
@@ -111,8 +114,10 @@ def main(argv=None):
     vikunja_token = os.getenv("VIKUNJA_TOKEN")
     if args.apply and (not args.project_id or not vikunja_token or not github_token):
         parser.error("--apply requires --project-id, VIKUNJA_TOKEN, and GITHUB_TOKEN")
-    if args.project_id is not None and args.project_id <= 2:
-        parser.error("Refusing private/Inbox project IDs 1 and 2")
+    if args.project_id is not None and args.project_id != 4:
+        parser.error("Only explicitly verified team project ID 4 is allowed")
+    if args.max_create < 1 or args.max_create > 20:
+        parser.error("--max-create must be 1..20")
     issues_by_repo = {repo: github_open_issues(repo, github_token)
                       for repo in ALLOWED_REPOS}
     existing = (list_project_tasks(args.base_url, args.project_id, vikunja_token)
@@ -126,7 +131,7 @@ def main(argv=None):
                       "tasks": plan if not args.apply else []}, ensure_ascii=False))
     if args.apply:
         # Fail closed on any API error; never retry uncertain writes automatically.
-        for task in plan:
+        for task in plan[:args.max_create]:
             create_vikunja_task(args.base_url, args.project_id, vikunja_token, task)
 
 
