@@ -4,6 +4,7 @@ Trusted operator must create/sign a receipt OUTSIDE the untrusted runner,
 independently observe Docker exit and hash the captured log. A valid signature
 alone never proves execution or permits a GitHub status. No secrets here.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -19,11 +20,22 @@ HEX64 = re.compile(r"[a-f0-9]{64}\Z")
 IMAGE = re.compile(r"sha256:[a-f0-9]{64}\Z")
 RUN_ID = re.compile(r"[a-z0-9][a-z0-9-]{7,63}\Z")
 DOMAIN = "cyberdjs/aiming-local-receipt/v1"
-KEYS = frozenset({
-    "domain", "repository", "head_sha", "image_id", "profile",
-    "delivery_hash", "claim_token_hash", "attempt", "run_id",
-    "log_sha256", "exit_code", "local_decision",
-})
+KEYS = frozenset(
+    {
+        "domain",
+        "repository",
+        "head_sha",
+        "image_id",
+        "profile",
+        "delivery_hash",
+        "claim_token_hash",
+        "attempt",
+        "run_id",
+        "log_sha256",
+        "exit_code",
+        "local_decision",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -35,7 +47,10 @@ class SignaturePreflight:
 def canonical_bytes(receipt: dict) -> bytes:
     """One deterministic JSON encoding, no floats or extra fields."""
     return json.dumps(
-        receipt, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+        receipt,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
         allow_nan=False,
     ).encode("ascii")
 
@@ -59,7 +74,10 @@ def verify_receipt(
     Public key MUST come from a trusted out-of-band policy registry and must
     represent the operator/verifier, never the isolated runner itself.
     """
-    reject = lambda why: SignaturePreflight("REJECT", why)
+
+    def reject(why):
+        return SignaturePreflight("REJECT", why)
+
     if (
         not isinstance(receipt_bytes, bytes)
         or len(receipt_bytes) > 8192
