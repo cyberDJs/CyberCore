@@ -4,7 +4,6 @@ Returns HOLD, never scheduling permission, signed attestation or Check Runs.
 """
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 
 from transactional_outbox import OutboxUnavailable, TransactionalOutbox
@@ -44,7 +43,6 @@ def accept_to_outbox(
         return IngressResult("REJECT", candidate.reason)
     # This is an already authenticated synthetic event; no data is used as
     # authority to execute a checkout or issue external checks.
-    event = json.loads(payload)
     try:
         reservation = outbox.reserve(
             delivery_id=delivery_id,
