@@ -3,10 +3,12 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import signal
 import socket
 import sqlite3
 import sys
-import time
+import threading
+from contextlib import closing
 from room import Agent
 from model import model
 from mcp_room import serve
@@ -70,6 +72,9 @@ class Client:
     def answer(self, mid):
         return self.invoke("answer", mid)
 
+    def status(self, mid):
+        return self.invoke("status", mid)
+
 
 def handle(conn, agent):
     with conn:
@@ -81,10 +86,41 @@ def handle(conn, agent):
             op, arg = frame
             if not isinstance(arg, str) or not arg.strip() or len(arg) > 4000:
                 return
-            action = {"ask": agent.ask, "answer": agent.answer}[op]
-            exchange(conn, {"value": action(arg)})
+            if op not in ("ask", "answer", "status"):
+                return
+            exchange(conn, {"value": getattr(agent, op)(arg)})
         except Exception:
             print("local request failed", file=sys.stderr)
+
+
+def pump_once(agent, transport, stop=None):
+    """The handshake gates all application traffic, including durable retries."""
+    if stop is not None and stop.is_set():
+        return False
+    if transport.sync(agent) is not True:
+        return False
+    if stop is not None and stop.is_set():
+        return False
+    if stop is None:
+        agent.flush(transport)
+    else:
+        agent.flush(transport, stop=stop)
+    return True
+
+
+def pump_loop(root, me, peer, transport, limit, stop, *, infer=model, interval=5):
+    """One serialized network owner. Both SQLite handles belong to this thread."""
+    guard = Guard(root / "calls.db", limit, infer)
+    with closing(guard.db), closing(Agent(root / "state.db", me, peer, guard)) as agent:
+        delay = interval
+        while not stop.is_set():
+            try:
+                pump_once(agent, transport, stop)
+                delay = interval
+            except Exception as exc:
+                delay = min(300, delay * 2)
+                print("paused", type(exc).__name__, delay, file=sys.stderr)
+            stop.wait(delay)
 
 
 def run(root):
@@ -104,32 +140,33 @@ def run(root):
         raise SystemExit("State belongs to a different route")
     transport = ZulipTransport(env["ROOM_ORIGIN"], env["ROOM_EMAIL"], env["ROOM_API_KEY"],
                                me, peer, *ids, env["ROOM_TOPIC"])
-    guard = Guard(root / "calls.db", int(env.get("ROOM_MAX_CALLS", "0")))
-    agent = Agent(str(root / "state.db"), me, peer, guard)
-    with socket.socket(socket.AF_UNIX) as s:
+    limit = int(env.get("ROOM_MAX_CALLS", "0"))
+    stop = threading.Event()
+    pump = threading.Thread(target=pump_loop, name="room-network",
+                            args=(root, me, peer, transport, limit, stop))
+    # IPC only queues local work and reads state. No model or HTTP calls here.
+    with closing(Agent(root / "state.db", me, peer, None)) as local, socket.socket(socket.AF_UNIX) as s:
         path = root / "room.sock"
         path.unlink(missing_ok=True)
         s.bind(str(path))
         s.listen(5)
         s.settimeout(1)
-        due, delay = 0, 5
-        while True:
-            if time.monotonic() >= due:
+        previous = signal.signal(signal.SIGTERM, lambda *_: stop.set())
+        try:
+            pump.start()
+            while not stop.is_set() and pump.is_alive():
                 try:
-                    statuses = transport.poll(agent)
-                    agent.flush(transport)
-                    if statuses:
-                        print("poll", statuses, flush=True)
-                    delay = 5
-                except Exception as e:
-                    delay = min(300, delay * 2)
-                    print("paused", type(e).__name__, delay, file=sys.stderr)
-                due = time.monotonic() + delay
-            try:
-                conn, _ = s.accept()
-            except TimeoutError:
-                continue
-            handle(conn, agent)
+                    conn, _ = s.accept()
+                except TimeoutError:
+                    continue
+                handle(conn, local)
+            if not stop.is_set():
+                raise RuntimeError("network worker stopped")
+        finally:
+            stop.set()
+            signal.signal(signal.SIGTERM, previous)
+            if pump.ident is not None:
+                pump.join()
 
 
 if __name__ == "__main__":

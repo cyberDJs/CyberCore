@@ -1,13 +1,16 @@
 """One private channel/topic and authenticated account per adapter.
 
-Zulip REST transport, not an MCP server. Call poll before enabling send for
-both agents. Use a fresh DB for each account/channel/topic binding. A zero
+Zulip REST transport, not an MCP server. Worker calls sync before each flush. poll is an
+offline compatibility primitive and does not establish peer readiness. Use a fresh DB for each account/channel/topic binding. A zero
 cursor starts at the current tip. Persisted cursors encode Zulip ID + 1.
 A missing send receipt is never retried based on a partial history.
 """
 import base64
+from collections import deque
 import http.client
 import json
+import re
+import secrets
 from urllib.parse import urlencode, urlsplit
 
 
@@ -31,6 +34,12 @@ class ZulipTransport:
         self.user_id, self.peer_id = user_id, peer_id
         self.stream_id, self.topic = stream_id, topic
         self._http = http or self._https
+        self._session = secrets.token_hex(16)
+        self._announced = self._ready = False
+        self._acked = deque(maxlen=32)
+        self._finished = deque(maxlen=32)
+        self._bound_agent = None
+        self._pending_signal = None
 
     def _https(self, method, path, fields):
         # Direct TLS connection, no redirects and no automatic POST retries.
@@ -96,6 +105,9 @@ class ZulipTransport:
     def send(self, envelope):
         content = self.encode(envelope)
         self._verify()
+        self._post(content)
+
+    def _post(self, content):
         mid = self._call('POST', '/messages', type='stream', to=self.stream_id,
                          topic=self.topic, content=content).get('id')
         if type(mid) is not int or mid <= 0:
@@ -148,7 +160,70 @@ class ZulipTransport:
             raise DeliveryUnknown('no unique proof in last 100 messages')
         return matches[0]
 
+    def _signal(self, control, echo):
+        frame = dict(sender=self.identity, recipient=self.peer, control=control,
+                     nonce=self._session, echo=echo)
+        if self._pending_signal is not None:
+            # Do not keep reposting a control frame if its receipt is lost.
+            if (self._pending_signal != frame
+                    or not any(self._decode(row, self.user_id) == frame
+                               for row in self._page('newest', 100, 0))):
+                raise DeliveryUnknown('unresolved readiness signal')
+        else:
+            content = self.encode(frame)
+            self._verify()
+            try:
+                self._post(content)
+            except DeliveryUnknown:
+                self._pending_signal = frame
+                raise
+        self._pending_signal = None
+
+    def _control(self, env):
+        # Only called after checking the exact topic and unedited Zulip sender.
+        # Each step responds only to the preceding step. Final is terminal.
+        if (set(env) != {'sender', 'recipient', 'control', 'nonce', 'echo'}
+                or env['sender'] != self.peer or env['recipient'] != self.identity):
+            return
+        nonce = env['nonce']
+        if (not isinstance(nonce, str) or not re.fullmatch('[a-f0-9]{32}', nonce)
+                or nonce == self._session):
+            return
+        phase, echo = env['control'], env['echo']
+        if phase == 'hello' and echo is None and nonce not in self._acked:
+            self._signal('ack', nonce)
+            self._acked.append(nonce)
+        elif phase == 'ack' and echo == self._session and nonce not in self._finished:
+            self._signal('final', nonce)
+            self._finished.append(nonce)
+            self._ready = True
+        elif phase == 'final' and echo == self._session and nonce in self._acked:
+            self._ready = True
+
+    def sync(self, agent):
+        """Prove both cursors initialized before worker.flush, once per process.
+
+        Incoming data may be journaled while waiting, but inference and outgoing
+        application messages remain gated. This establishes startup readiness,
+        not a continuous liveness lease. An offline peer resumes from its DB.
+        """
+        if ((agent.identity, agent.peer) != (self.identity, self.peer)
+                or (self._bound_agent is not None and self._bound_agent is not agent)):
+            raise PermissionError('wrong agent binding')
+        self._bound_agent = agent
+        if not agent.cursor:
+            self.poll(agent)
+        if not self._announced:
+            self._signal('hello', None)
+            self._announced = True
+            return False
+        self._consume(agent, handshake=True)
+        return self._ready
+
     def poll(self, agent):
+        return self._consume(agent, handshake=False)
+
+    def _consume(self, agent, *, handshake):
         if agent.cursor == 0:
             rows = self._page('newest', 1, 0)
             agent.advance(1 + (rows[-1]['id'] if rows else 0))
@@ -156,7 +231,10 @@ class ZulipTransport:
         outcomes = []
         for row in self._page(agent.cursor - 1, 0, 50):
             env = self._decode(row, self.peer_id)
-            if env is not None:
+            if env is not None and 'control' in env:
+                if handshake:
+                    self._control(env)
+            elif env is not None:
                 outcomes.append(agent.receive(self.peer, env))
             agent.advance(row['id'] + 1)
         return outcomes

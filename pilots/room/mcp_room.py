@@ -4,12 +4,14 @@ import sys
 
 VERSION = "2025-06-18"
 FIELDS = {"ask": ("text", 4000, "Queue one request to the configured peer. Returns a request ID. Do not retry blindly."),
-          "answer": ("request_id", 128, "Read a local answer by ID. Null means no answer is available.")}
+          "answer": ("request_id", 128, "Read a local answer by ID. Null means no answer is available."),
+          "status": ("request_id", 128, "Read the local request state by ID without sending or retrying.")}
 
 
 def tools():
     for name, (field, limit, description) in FIELDS.items():
-        yield {"name": name, "description": description, "inputSchema": {
+        yield {"name": name, "description": description,
+               "annotations": {"readOnlyHint": name in ("answer", "status")}, "inputSchema": {
             "type": "object", "required": [field], "additionalProperties": False,
             "properties": {field: {"type": "string", "minLength": 1, "maxLength": limit}}}}
 
@@ -29,7 +31,14 @@ def call(agent, params):
         return error(-32602, "Invalid arguments")
     try:
         value.encode("utf-8")
-        data = {"request_id": agent.ask(value)} if name == "ask" else {"answer": agent.answer(value)}
+        if name == "ask":
+            data = {"request_id": agent.ask(value)}
+        elif name == "answer":
+            data = {"answer": agent.answer(value)}
+        else:
+            data = agent.status(value)
+            if not isinstance(data, dict):
+                raise ValueError("Invalid status")
         text = json.dumps(data)
     except Exception:
         return {"result": {"isError": True, "content": [{"type": "text", "text": "Local operation failed"}]}}

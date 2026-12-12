@@ -1,4 +1,4 @@
-"""One private DB and one serialized worker per identity. No network dependencies."""
+"""One private DB per identity. One pump and separate, thread-local IPC connections."""
 
 import json
 import re
@@ -81,6 +81,32 @@ class Agent:
         with self.db:
             return self._outgoing(text, uuid4().hex, int(self.clock()) + TTL)
 
+    def status(self, request_id):
+        """Read a single outbound snapshot. Never expose peer work, text or transport data."""
+        if not _id(request_id):
+            raise ValueError("invalid request ID")
+        row = self.db.execute(
+            "SELECT state,payload FROM journal WHERE mid=? AND kind='request'",
+            (request_id,)).fetchone()
+        status = "unknown"
+        if row:
+            envelope = json.loads(row["payload"])
+            if envelope["sender"] == self.identity:
+                state = row["state"]
+                if state in ("sending", "delivery_unknown"):
+                    # Expiry cannot establish whether a lost acknowledgement hid delivery.
+                    status = "uncertain"
+                elif state == "closed":
+                    status = "answered"
+                elif state in ("outbox", "sent"):
+                    if envelope["expires_at"] <= self.clock():
+                        status = "expired"
+                    else:
+                        status = "queued" if state == "outbox" else "waiting"
+                else:
+                    status = "expired" if state == "expired" else "held"
+        return {"request_id": request_id, "status": status}
+
     def answer(self, request_id):
         row = self.db.execute("""
             SELECT r.payload FROM journal q JOIN journal r ON r.cid=q.cid
@@ -138,7 +164,7 @@ class Agent:
         return [r[0] for r in self.db.execute(
             "SELECT mid FROM journal WHERE state IN ('held','inferring','delivery_unknown')")]
 
-    def flush(self, transport):
+    def flush(self, transport, *, stop=None):
         """Drain durable work. Exceptions preserve pending work for a later invocation."""
         recover = getattr(type(self.model), "cached_result", None)
         if recover is not None:
@@ -154,6 +180,8 @@ class Agent:
                         self._outgoing(result, row["cid"], expires, row["mid"])
                         self._state(row["mid"], "handled")
         for row in self.db.execute("SELECT * FROM journal WHERE state='queued'").fetchall():
+            if stop is not None and stop.is_set():
+                return
             e = json.loads(row["payload"])
             with self.db:
                 self.db.execute("BEGIN IMMEDIATE")
@@ -173,18 +201,20 @@ class Agent:
         unresolved = None
         for row in self.db.execute(
                 "SELECT * FROM journal WHERE state IN ('outbox','sending')").fetchall():
+            if stop is not None and stop.is_set():
+                return
             e = json.loads(row["payload"])
             mid = row["mid"]
             if e["expires_at"] <= self.clock():
+                state = "expired"
+                if row["state"] == "sending":
+                    state = "delivery_unknown"
+                    try:
+                        if transport.lookup(self.identity, mid) == e:
+                            state = "sent"
+                    except Exception:
+                        pass  # retain uncertainty, never resend after expiry
                 with self.db:
-                    state = "expired"
-                    if row["state"] == "sending":
-                        state = "delivery_unknown"
-                        try:
-                            if transport.lookup(self.identity, mid) == e:
-                                state = "sent"
-                        except Exception:
-                            pass  # retain uncertainty, never resend after expiry
                     self._state(mid, state)
                 continue
             if row["state"] == "sending":
@@ -200,6 +230,8 @@ class Agent:
                     with self.db:
                         self._state(mid, "sent")
                     continue
+            if stop is not None and stop.is_set():
+                return
             if hasattr(type(transport), "encode"):
                 try:
                     transport.encode(e)

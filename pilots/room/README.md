@@ -1,6 +1,6 @@
-# CyberDJs Room 0.4 · jeden VPS, dvě identity
+# CyberDJs Room R3 · jeden VPS, dvě identity
 
-Pracovní kandidát. Do GitHubu ani na VPS se nic nezapsalo. Inventura a piloti jsou záměrně oddělení. Agent nemá oprávnění volat inventuru. Oba patche jsou vůči stromu CyberCore, pilot je nový adresář bez importu do produkčního balíčku.
+Pracovní kandidát. Bez nasazení na VPS. Inventura a piloti jsou záměrně oddělení. Agent nemá oprávnění volat inventuru. Oba patche jsou vůči stromu CyberCore, pilot je nový adresář bez importu do produkčního balíčku.
 
 ## 1 / Architektura
 
@@ -37,6 +37,12 @@ sequenceDiagram
  participant Y as Worker B
  participant B as Model B
  A->>X: ask, ulož Q1 a C7
+ X->>Z: hello s náhodnou výzvou
+ Z->>Y: Výzva po inicializaci kurzoru
+ Y->>Z: ack s vlastní výzvou
+ Z->>X: Potvrzení
+ X->>Z: final
+ Z->>Y: Potvrzení připravenosti
  X->>Z: Q1 účtem A
  Z-->>Y: Dočti podle kurzoru B
  Y->>Y: Ověř účet, téma, TTL, ID a rezervuj Q1
@@ -65,15 +71,20 @@ Run `python -m unittest discover -v` from pilots/room. The inventory extension i
 - TTL 1 hodina. Nedokončenou inferenci a konflikty zkontrolovat přes Agent.held(). Neopakovat naslepo. Ztracené potvrzení se páruje s jedinou shodou v posledních 100 zprávách. Nejasný stav může zdržet frontu do vypršení. Ukládá se kurzor a logická ID, nikoli kompletní audit všech ID Zulipu. SQLite obsahuje texty v otevřené podobě. Před ostrým provozem určit retenci, oprávnění a obnovu.
 - Další brána je reálný lokální socket, dva oddělené účty, soukromý test Zulipu oběma směry a restart po odeslání. Vyžadovat jedinou odpověď, shodná ID a nulové další reakce. Před nasazením inventury aktualizovat validátory. Přesná jména systemd nemusí zachytit kontejnery.
 
-## R2 / Isolated acceptance plan · not deployed
+## R3 / Isolated acceptance plan · not deployed
 
 Use two separate Linux users and empty private state directories on an isolated Linux test machine. Keep all production credentials out. Before allowing live traffic:
 
 1. Run the offline suite from this directory with python -B -m unittest discover -v. Require a real pass for test_stdio_socket_zulip_roundtrip, including the subprocess, not a skip.
 2. Provision a disposable private channel with only the two approved bot IDs. The adapter checks the account, channel metadata and subscriber list before reading or sending. Missing evidence stops the operation. Membership checks cannot prevent concurrent changes, later invitations, or administrator access. Use synthetic text only. No credentials in logs.
-3. For a separately authorized integration run, initialize both workers against a fresh topic with model endpoints restricted to an isolated local test double and a bounded call count. Verify both cursors are nonzero before any ask. This is a manual barrier. No automatic readiness handshake is implemented.
+3. For a separately authorized integration run, initialize both workers against a fresh topic with model endpoints restricted to an isolated local test double and a bounded call count. Queue the first ask before starting the peer. Confirm that only control traffic leaves until the authenticated handshake succeeds.
 4. Via each user's MCP session issue one ask in each direction with unique synthetic labels. Read answer by returned ID. Require two requests, two correlated replies, one inference per side and no third turn. Re-deliver a duplicate, interrupt delivery after a successful POST and before acknowledgement, restart, and confirm no duplicate billing or message. Compare the channel history, both journals and call counts. On failure stop the test workers and preserve redacted evidence.
 5. Explicitly test an unauthorized third member, a public channel, missing membership evidence and a changed topic. Require zero unauthorized sends. Use separate synthetic fixtures without exposing any real conversation.
 6. Stop both workers and revoke disposable credentials after the test. Do not retry unknown outcomes. Agent.held() includes unresolved expired sends and interrupted inference. Cached inference results can resume on the next flush before expiry. Results missing from the cache stay on hold.
 
-Open before live use: automatic peer readiness, separation of blocking inference from local IPC and an MCP status tool. The current worker remains serial and the client timeout can precede completion. Never retry a timed-out ask blindly.
+## R3 / Provozní chování
+
+- CC187-04. Po inicializaci kurzoru si obě strany přes privátní téma potvrzují připravenost pomocí hello, ack a final. Každý proces používá novou náhodnou výzvu. Fronta čeká na ověření. Jde o kontrolu při startu, průběžnou dostupnost protistrany nezaručuje. Při ztrátě potvrzení se ověřuje historie posledních 100 zpráv. Pokud je důkaz nedostupný, je třeba ruční kontrola.
+- CC187-05. Jedno vlákno vlastní síťové operace a model. Lokální MCP požadavky obsluhuje samostatné spojení SQLite. Po požadavku na zastavení se dokončí probíhající operace. Výsledek modelu se uloží pro další start. Při nejasném výsledku ask se požadavek nesmí automaticky zopakovat.
+- CC187-06. MCP status(request_id) vrací jen request_id a status. Hodnoty queued, waiting, answered, uncertain, held, expired a unknown označují frontu, čekání na odpověď, přijatou odpověď, nejisté doručení, pozastavení, expiraci a neznámé lokální ID. Stav nevrací obsah zpráv. Odpověď získá klient přes answer.
+- Test python -B -m unittest -v test_process_r3 provozuje dva procesy s vlastními databázemi, skutečnými rourami MCP stdio a simulovanými rozhraními Zulipu a modelu. Po restartu ověří uloženou odpověď i počet volání. Produkční unixový socket má vlastní test a musí projít na Linuxu, který jej povolí.
