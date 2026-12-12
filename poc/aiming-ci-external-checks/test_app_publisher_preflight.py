@@ -1,4 +1,5 @@
 """Synthetic GitHub App capability checks; never write GitHub Checks."""
+
 import unittest
 
 from app_publisher_preflight import (
@@ -37,7 +38,9 @@ class AppPublisherTests(unittest.TestCase):
             self.assertIn("unverified_app_identity", self.baseline(app_slug=slug).reasons)
 
     def test_wrong_repository_denied(self):
-        self.assertIn("wrong_target_repository", self.baseline(target_repository="other/repo").reasons)
+        self.assertIn(
+            "wrong_target_repository", self.baseline(target_repository="other/repo").reasons
+        )
 
     def test_malformed_sha_denied(self):
         self.assertIn("invalid_exact_head", self.baseline(expected_head="main").reasons)
@@ -46,7 +49,10 @@ class AppPublisherTests(unittest.TestCase):
         self.assertIn("unverified_installation_id", self.baseline(installation_id=None).reasons)
 
     def test_repository_not_in_installation_denied(self):
-        self.assertIn("repository_not_scoped_to_app", self.baseline(installation_repository_ids=frozenset({999})).reasons)
+        self.assertIn(
+            "repository_not_scoped_to_app",
+            self.baseline(installation_repository_ids=frozenset({999})).reasons,
+        )
 
     def test_wrong_target_repo_id_denied(self):
         self.assertIn("invalid_target_repository_id", self.baseline(target_repository_id=0).reasons)
@@ -55,22 +61,37 @@ class AppPublisherTests(unittest.TestCase):
         self.assertIn("missing_checks_write", self.baseline(checks_permission="read").reasons)
 
     def test_user_token_not_app_token_denied(self):
-        self.assertIn("app_token_not_verified", self.baseline(has_app_installation_token=False).reasons)
+        self.assertIn(
+            "app_token_not_verified", self.baseline(has_app_installation_token=False).reasons
+        )
 
     def test_billing_locked_endpoint_not_assumed(self):
-        self.assertIn("billing_lock_checks_api_unverified", self.baseline(has_disposable_repo_write_proof=False).reasons)
+        self.assertIn(
+            "billing_lock_checks_api_unverified",
+            self.baseline(has_disposable_repo_write_proof=False).reasons,
+        )
 
     def test_untrusted_local_hash_not_attested(self):
-        self.assertIn("independent_evidence_missing", self.baseline(has_independent_result_attestation=False).reasons)
+        self.assertIn(
+            "independent_evidence_missing",
+            self.baseline(has_independent_result_attestation=False).reasons,
+        )
 
     def test_missing_policy_approval_denied(self):
-        self.assertIn("policy_approval_missing", self.baseline(has_explicit_policy_approval=False).reasons)
+        self.assertIn(
+            "policy_approval_missing", self.baseline(has_explicit_policy_approval=False).reasons
+        )
 
     def test_fewer_contexts_denied(self):
-        self.assertIn("contexts_not_exact", self.baseline(proposed_contexts=frozenset({"aiming/quality"})).reasons)
+        self.assertIn(
+            "contexts_not_exact",
+            self.baseline(proposed_contexts=frozenset({"aiming/quality"})).reasons,
+        )
 
     def test_legacy_contexts_denied(self):
-        self.assertIn("contexts_not_exact", self.baseline(proposed_contexts=frozenset({"quality"})).reasons)
+        self.assertIn(
+            "contexts_not_exact", self.baseline(proposed_contexts=frozenset({"quality"})).reasons
+        )
 
     def test_list_existing_app_slugs_read_only(self):
         installed = (
