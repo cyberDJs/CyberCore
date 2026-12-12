@@ -32,7 +32,7 @@ class SyncTests(unittest.TestCase):
 
     def test_description_has_real_line_breaks(self):
         value = sync.task_payload("cyberDJs/CyberCore", {"number": 7, "title": "test"})
-        self.assertIn("\\n\\n<!-- github-issue:", value["description"])
+        self.assertIn("\n\n<!-- github-issue:", value["description"])
         self.assertNotIn("\\\\n", value["description"])
 
     def test_vikunja_empty_project_is_safe(self):
