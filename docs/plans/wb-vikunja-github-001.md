@@ -37,6 +37,15 @@ Scope: dedicated shared CyberDJs project only. This branch is **not deployed**.
 - QA containers/networks/volumes removed after tests. Off-host encrypted archive remains. FileVault disabled on Mac and temporary plaintext backup copies remain: follow up under scoped approval.
 - Integration remains HOLD until dedicated service identity, minimally scoped API token and project 4 membership are explicitly approved, tested and safely stored.
 
+## 2026-12-12 late verification: bot-account gate
+
+- Read-only inspection of live Vikunja v2.8.0 OpenAPI confirms native bot accounts via POST /api/v2/user/bots; bot usernames must start with `bot-`; API tokens support bot ownership via `owner_id`.
+- Current users are still `horsedriver` and `Eimy` only; no API tokens; shared project 4 has zero imported tasks. The previous administrative CLI attempt to create `cyberdjs-sync` returned exit status 1; the captured output did not include a safe diagnostic. Do not retry blindly or claim it succeeded.
+- Updated importer to use `GET /api/v2/projects/4/tasks` with `PaginatedTask.items` and `total_pages` and `POST /api/v2/projects/4/tasks`. The old v1-list/PUT contract was incorrect for v2.8.0.
+- Offline regression tests PASS 9/9. Authenticated GitHub-only dry-run PASS: CyberCore 5, CyberSKILLS 0. No destination API calls occurred because VIKUNJA_TOKEN is absent.
+- Recommended identity is `bot-cyberdjs-sync`, not a password-sharing human user. Create using an authenticated Vikunja owner and grant only team project 4 membership. Confirm rights on projects 1/2/3 are denied before any write.
+- Security gate remains HOLD: no unauthenticated service identity creation, direct database inserts, exposing credentials in chat, or retrying failed side-effecting calls. No API token, canary, recurring scheduling, merge or deployment yet.
+
 ## Pre-deploy gates
 1. Independent code review and offline tests including pagination, idempotency, permission denials, rate limiting, partial failure, and duplicate protection.
 2. Create dedicated `CyberDJs GitHub Issues` project, never expose Inbox or DeepSELF.
