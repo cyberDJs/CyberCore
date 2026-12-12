@@ -4,6 +4,7 @@ No external listener, dispatch, GitHub App keys, status writes or execution.
 The state database path must be trusted, private and durable in production;
 filesystem hardening and authenticated worker dispatch remain out of scope.
 """
+
 from __future__ import annotations
 
 import hashlib
