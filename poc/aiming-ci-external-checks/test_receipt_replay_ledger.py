@@ -1,4 +1,5 @@
 """Synthetic-only replay ledger tests using ephemeral Ed25519 keys."""
+
 import hashlib
 import sqlite3
 import tempfile
@@ -104,9 +105,13 @@ class ReplayLedgerTests(unittest.TestCase):
             )
 
     def test_wrong_public_key_denied_without_row(self):
-        wrong = Ed25519PrivateKey.generate().public_key().public_bytes(
-            encoding=serialization.Encoding.Raw,
-            format=serialization.PublicFormat.Raw,
+        wrong = (
+            Ed25519PrivateKey.generate()
+            .public_key()
+            .public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
         )
         self.assertEqual(
             consume_verified_local_receipt(**self.args(pinned_public_key=wrong)).verdict,
@@ -130,9 +135,7 @@ class ReplayLedgerTests(unittest.TestCase):
 
     def test_wrong_lease_hash_denied_without_row(self):
         self.assertEqual(
-            consume_verified_local_receipt(
-                **self.args(expected_claim_token_hash="e" * 64)
-            ).verdict,
+            consume_verified_local_receipt(**self.args(expected_claim_token_hash="e" * 64)).verdict,
             "REJECT",
         )
         self.assertFalse(self.path.exists())
