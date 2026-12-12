@@ -1,4 +1,5 @@
 """Synthetic isolated tests: leases, recovery, fencing, retries, dead letters."""
+
 import concurrent.futures
 import tempfile
 import unittest
@@ -52,10 +53,14 @@ class LeasedWorkerTests(unittest.TestCase):
     def test_success_acknowledges_delivery_atomically(self):
         self.enqueue()
         job = self.worker.claim(now_seconds=100)
-        self.assertTrue(self.worker.complete(
-            delivery_hash=job.delivery_hash,
-            claim_token=job.claim_token, now_seconds=101, success=True,
-        ))
+        self.assertTrue(
+            self.worker.complete(
+                delivery_hash=job.delivery_hash,
+                claim_token=job.claim_token,
+                now_seconds=101,
+                success=True,
+            )
+        )
         self.assertEqual(self.worker.counts()["done"], 1)
         self.assertEqual(len(self.outbox.pending()), 0)
         self.assertIsNone(self.worker.claim(now_seconds=200))
@@ -63,46 +68,64 @@ class LeasedWorkerTests(unittest.TestCase):
     def test_wrong_token_fails_closed(self):
         self.enqueue()
         job = self.worker.claim(now_seconds=100)
-        self.assertFalse(self.worker.complete(
-            delivery_hash=job.delivery_hash, claim_token="0" * 64,
-            now_seconds=101, success=True,
-        ))
+        self.assertFalse(
+            self.worker.complete(
+                delivery_hash=job.delivery_hash,
+                claim_token="0" * 64,
+                now_seconds=101,
+                success=True,
+            )
+        )
         self.assertEqual(len(self.outbox.pending()), 1)
 
     def test_expired_lease_recovered_after_restart(self):
         self.enqueue()
         old = self.worker.claim(now_seconds=100, lease_seconds=5)
-        recovered = LeasedOutboxWorker(self.path).claim(
-            now_seconds=105, lease_seconds=10
-        )
+        recovered = LeasedOutboxWorker(self.path).claim(now_seconds=105, lease_seconds=10)
         self.assertEqual(recovered.delivery_hash, old.delivery_hash)
         self.assertEqual(recovered.attempt, 2)
         self.assertNotEqual(recovered.claim_token, old.claim_token)
-        self.assertFalse(self.worker.complete(
-            delivery_hash=old.delivery_hash, claim_token=old.claim_token,
-            now_seconds=106, success=True,
-        ))
-        self.assertTrue(self.worker.complete(
-            delivery_hash=recovered.delivery_hash, claim_token=recovered.claim_token,
-            now_seconds=106, success=True,
-        ))
+        self.assertFalse(
+            self.worker.complete(
+                delivery_hash=old.delivery_hash,
+                claim_token=old.claim_token,
+                now_seconds=106,
+                success=True,
+            )
+        )
+        self.assertTrue(
+            self.worker.complete(
+                delivery_hash=recovered.delivery_hash,
+                claim_token=recovered.claim_token,
+                now_seconds=106,
+                success=True,
+            )
+        )
 
     def test_expired_token_cannot_ack_without_reclaim(self):
         self.enqueue()
         job = self.worker.claim(now_seconds=100, lease_seconds=3)
-        self.assertFalse(self.worker.complete(
-            delivery_hash=job.delivery_hash, claim_token=job.claim_token,
-            now_seconds=103, success=True,
-        ))
+        self.assertFalse(
+            self.worker.complete(
+                delivery_hash=job.delivery_hash,
+                claim_token=job.claim_token,
+                now_seconds=103,
+                success=True,
+            )
+        )
         self.assertEqual(len(self.outbox.pending()), 1)
 
     def test_failure_returns_pending_retry(self):
         self.enqueue()
         job = self.worker.claim(now_seconds=100)
-        self.assertTrue(self.worker.complete(
-            delivery_hash=job.delivery_hash, claim_token=job.claim_token,
-            now_seconds=101, success=False,
-        ))
+        self.assertTrue(
+            self.worker.complete(
+                delivery_hash=job.delivery_hash,
+                claim_token=job.claim_token,
+                now_seconds=101,
+                success=False,
+            )
+        )
         self.assertEqual(self.worker.counts()["pending"], 1)
         next_job = self.worker.claim(now_seconds=102)
         self.assertEqual(next_job.attempt, 2)
@@ -112,10 +135,14 @@ class LeasedWorkerTests(unittest.TestCase):
         for attempt in (1, 2, 3):
             job = self.worker.claim(now_seconds=attempt * 100)
             self.assertEqual(job.attempt, attempt)
-            self.assertTrue(self.worker.complete(
-                delivery_hash=job.delivery_hash, claim_token=job.claim_token,
-                now_seconds=attempt * 100 + 1, success=False,
-            ))
+            self.assertTrue(
+                self.worker.complete(
+                    delivery_hash=job.delivery_hash,
+                    claim_token=job.claim_token,
+                    now_seconds=attempt * 100 + 1,
+                    success=False,
+                )
+            )
         self.assertEqual(self.worker.counts()["dead"], 1)
         self.assertIsNone(self.worker.claim(now_seconds=1000))
         self.assertEqual(len(self.outbox.pending()), 1)
@@ -130,8 +157,10 @@ class LeasedWorkerTests(unittest.TestCase):
 
     def test_concurrent_claim_only_one_wins(self):
         self.enqueue()
+
         def work(_):
             return self.worker.claim(now_seconds=100)
+
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
             jobs = list(pool.map(work, range(8)))
         self.assertEqual(sum(j is not None for j in jobs), 1)
@@ -142,10 +171,14 @@ class LeasedWorkerTests(unittest.TestCase):
         self.enqueue("00000000-0000-4000-8000-000000000002")
         first = self.worker.claim(now_seconds=100)
         second = self.worker.claim(now_seconds=101)
-        self.assertFalse(self.worker.complete(
-            delivery_hash=second.delivery_hash, claim_token=first.claim_token,
-            now_seconds=102, success=True,
-        ))
+        self.assertFalse(
+            self.worker.complete(
+                delivery_hash=second.delivery_hash,
+                claim_token=first.claim_token,
+                now_seconds=102,
+                success=True,
+            )
+        )
         self.assertEqual(self.worker.counts()["leased"], 2)
 
     def test_corrupt_database_fails_closed(self):
@@ -164,24 +197,26 @@ class LeasedWorkerTests(unittest.TestCase):
     def test_invalid_completion_input(self):
         with self.assertRaises(ValueError):
             self.worker.complete(
-                delivery_hash="bad", claim_token="0" * 64,
-                now_seconds=100, success=True,
+                delivery_hash="bad",
+                claim_token="0" * 64,
+                now_seconds=100,
+                success=True,
             )
         with self.assertRaises(ValueError):
             self.worker.complete(
-                delivery_hash="a" * 64, claim_token="bad",
-                now_seconds=100, success=True,
+                delivery_hash="a" * 64,
+                claim_token="bad",
+                now_seconds=100,
+                success=True,
             )
 
     def test_acknowledged_outbox_never_requeued_if_worker_ledger_missing(self):
         self.enqueue()
         # Simulate legacy acknowledgement or restoration with no claims table.
         import sqlite3
+
         with sqlite3.connect(self.path) as conn:
-            conn.execute(
-                "UPDATE ingress_outbox SET state='acknowledged' "
-                "WHERE state='pending'"
-            )
+            conn.execute("UPDATE ingress_outbox SET state='acknowledged' WHERE state='pending'")
         self.assertIsNone(self.worker.claim(now_seconds=100))
         self.assertEqual(self.worker.counts(), {})
 
