@@ -3,6 +3,7 @@
 This is NOT a webhook listener, signer, trusted scheduler, or release approval.
 Its database must be on persistent local storage, never untrusted PR workspace.
 """
+
 from __future__ import annotations
 
 import hashlib
