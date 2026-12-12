@@ -1,4 +1,5 @@
 """Synthetic-only Ed25519 receipt tests; generated ephemeral test keys only."""
+
 import hashlib
 import json
 import unittest
@@ -63,9 +64,13 @@ class SignedReceiptTests(unittest.TestCase):
         self.assertIn("requires_independent_attestation", res.reason)
 
     def test_wrong_pinned_key_rejected(self):
-        other = Ed25519PrivateKey.generate().public_key().public_bytes(
-            encoding=serialization.Encoding.Raw,
-            format=serialization.PublicFormat.Raw,
+        other = (
+            Ed25519PrivateKey.generate()
+            .public_key()
+            .public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
         )
         self.assertEqual(self.check(pinned_public_key=other).reason, "signature_invalid")
 
@@ -73,7 +78,9 @@ class SignedReceiptTests(unittest.TestCase):
         self.assertEqual(self.check(signature=b"\x00" * 64).reason, "signature_invalid")
 
     def test_tampered_log_rejected(self):
-        self.assertEqual(self.check(log_bytes=b"other log").reason, "local_result_not_pass_or_log_mismatch")
+        self.assertEqual(
+            self.check(log_bytes=b"other log").reason, "local_result_not_pass_or_log_mismatch"
+        )
 
     def test_wrong_source_policy_rejected(self):
         self.assertEqual(self.check(expected_head="e" * 40).reason, "source_or_lease_mismatch")
@@ -96,7 +103,9 @@ class SignedReceiptTests(unittest.TestCase):
         )
 
     def test_wrong_run_id_rejected(self):
-        self.assertEqual(self.check(expected_run_id="operator-run-0002").reason, "source_or_lease_mismatch")
+        self.assertEqual(
+            self.check(expected_run_id="operator-run-0002").reason, "source_or_lease_mismatch"
+        )
 
     def test_attempt_binding_rejected(self):
         self.assertEqual(self.check(expected_attempt=2).reason, "source_or_lease_mismatch")
@@ -120,7 +129,9 @@ class SignedReceiptTests(unittest.TestCase):
     def test_noncanonical_rejected(self):
         raw = json.dumps(self.receipt).encode()
         sig = self.private.sign(DOMAIN.encode() + b"\x00" + raw)
-        self.assertEqual(self.check(receipt_bytes=raw, signature=sig).reason, "noncanonical_or_unknown_fields")
+        self.assertEqual(
+            self.check(receipt_bytes=raw, signature=sig).reason, "noncanonical_or_unknown_fields"
+        )
 
     def test_invalid_repo_policy_rejected(self):
         self.assertEqual(
@@ -132,7 +143,9 @@ class SignedReceiptTests(unittest.TestCase):
         self.assertEqual(self.check(pinned_public_key=b"").reason, "invalid_input_bounds")
 
     def test_big_log_rejected(self):
-        self.assertEqual(self.check(log_bytes=b"x" * (1024*1024+1)).reason, "invalid_input_bounds")
+        self.assertEqual(
+            self.check(log_bytes=b"x" * (1024 * 1024 + 1)).reason, "invalid_input_bounds"
+        )
 
     def test_bool_attempt_rejected(self):
         d = dict(self.receipt, attempt=True)
