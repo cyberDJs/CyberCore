@@ -80,7 +80,7 @@ class LeasedOutboxWorker:
         conn.execute(WORKER_SCHEMA)
         conn.execute(
             "INSERT OR IGNORE INTO worker_claims(delivery_hash) "
-            "SELECT delivery_hash FROM ingress_outbox"
+            "SELECT delivery_hash FROM ingress_outbox WHERE state='pending'"
         )
 
     def claim(self, *, now_seconds: int, lease_seconds: int = 60) -> LeasedJob | None:
