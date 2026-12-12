@@ -1,0 +1,26 @@
+[Unit]
+Description=CyberDJs Room pilot b
+After=network-online.target
+ConditionPathExists=/etc/cyberdjs/agent-b.env
+
+[Service]
+Type=simple
+User=room-b
+Group=room-b
+UMask=0077
+StateDirectory=cyberdjs-b
+StateDirectoryMode=0700
+Environment=ROOM_STATE=/var/lib/cyberdjs-b
+EnvironmentFile=/etc/cyberdjs/agent-b.env
+ExecStart=/usr/bin/python3 -B /opt/cyberdjs-room/worker.py daemon
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=192M
+CPUQuota=25%
