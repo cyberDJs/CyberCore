@@ -1,4 +1,5 @@
 """End-to-end offline synthetic ingress to SQLite; no network or real secrets."""
+
 import hashlib
 import hmac
 import json
@@ -84,12 +85,16 @@ class IngressTests(unittest.TestCase):
     def test_missing_database_parent_rejects(self):
         store = DurableReplayStore(self.path.parent / "missing" / "state.sqlite")
         decision = self.invoke(replay_store=store)
-        self.assertEqual((decision.verdict, decision.reason), ("REJECT", "replay_store_unavailable"))
+        self.assertEqual(
+            (decision.verdict, decision.reason), ("REJECT", "replay_store_unavailable")
+        )
 
     def test_corrupted_database_rejects(self):
         self.path.write_bytes(b"corrupted db")
         decision = self.invoke()
-        self.assertEqual((decision.verdict, decision.reason), ("REJECT", "replay_store_unavailable"))
+        self.assertEqual(
+            (decision.verdict, decision.reason), ("REJECT", "replay_store_unavailable")
+        )
 
     def test_payload_modified_under_same_delivery_rejects_replay(self):
         self.assertEqual(self.invoke().verdict, "HOLD")
