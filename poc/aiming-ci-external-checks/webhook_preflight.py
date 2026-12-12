@@ -3,6 +3,7 @@
 There are no listeners, networking, credentials, permissions or Check Runs writes.
 In-memory replay tracking is NOT durable and MUST NOT be deployed as-is.
 """
+
 from __future__ import annotations
 
 import hashlib
