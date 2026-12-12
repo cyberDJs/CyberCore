@@ -98,7 +98,8 @@ def inspect(
         mapping = ALLOWED_TOOLS[context]
         if (record["tool"], record["profile"]) != mapping:
             errors.append(f"{label}_tool_profile_mismatch")
-        if context not in seen or f"{label}_not_pass" not in errors:
+        # Invalid claims must not count toward coverage (even valid claims need attestation).
+        if not any(item.startswith(f"{label}_") for item in errors):
             covered.append(context)
     missing = REQUIRED_CONTEXTS - seen
     if missing:
