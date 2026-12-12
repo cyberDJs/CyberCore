@@ -1,4 +1,5 @@
 """Synthetic crash and concurrent intake tests; no dispatch or GitHub calls."""
+
 import concurrent.futures
 import hashlib
 import hmac
@@ -77,10 +78,17 @@ class OutboxTests(unittest.TestCase):
     def test_restart_pending_survives(self):
         self.reserve()
         self.assertEqual(len(TransactionalOutbox(self.path).pending()), 1)
-        self.assertFalse(TransactionalOutbox(self.path).reserve(
-            delivery_id=DELIVERY, payload=b"synthetic event bytes",
-            repo_id=123456, installation_id=567890, head_sha=HEAD
-        ).accepted)
+        self.assertFalse(
+            TransactionalOutbox(self.path)
+            .reserve(
+                delivery_id=DELIVERY,
+                payload=b"synthetic event bytes",
+                repo_id=123456,
+                installation_id=567890,
+                head_sha=HEAD,
+            )
+            .accepted
+        )
 
     def test_rollback_simulated_crash_does_not_consume_delivery(self):
         with self.assertRaises(RuntimeError):
@@ -92,6 +100,7 @@ class OutboxTests(unittest.TestCase):
     def test_concurrent_only_one_pending(self):
         def work(_):
             return self.reserve().accepted
+
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
             wins = list(pool.map(work, range(8)))
         self.assertEqual(wins.count(True), 1)
