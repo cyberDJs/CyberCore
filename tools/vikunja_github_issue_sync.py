@@ -61,14 +61,12 @@ def task_payload(repo, issue):
 def list_project_tasks(base_url, project_id, token):
     found = []
     for page in range(1, MAX_PAGES + 1):
-        endpoint = f"{base_url}/api/v1/projects/{project_id}/tasks?page={page}&per_page=50"
-        chunk = fetch_json(endpoint, token)
-        if chunk is None:
-            chunk = []
-        if not isinstance(chunk, list):
-            raise ValueError("Unexpected Vikunja tasks response")
-        found.extend(chunk)
-        if len(chunk) < 50:
+        endpoint = f"{base_url}/api/v2/projects/{project_id}/tasks?page={page}&per_page=50"
+        response = fetch_json(endpoint, token)
+        if not isinstance(response, dict) or not isinstance(response.get("items"), list):
+            raise ValueError("Unexpected Vikunja v2 pagination response")
+        found.extend(response["items"])
+        if page >= response.get("total_pages", 0):
             return found
     raise RuntimeError("Vikunja pagination cap hit")
 
@@ -92,11 +90,11 @@ def build_plan(issues_by_repo, existing_tasks):
 
 
 def create_vikunja_task(base_url, project_id, token, payload):
-    endpoint = f"{base_url}/api/v1/projects/{project_id}/tasks"
+    endpoint = f"{base_url}/api/v2/projects/{project_id}/tasks"
     request = urllib.request.Request(
         endpoint, data=json.dumps(payload).encode(),
         headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
-        method="PUT")
+        method="POST")
     with urllib.request.urlopen(request, timeout=15) as response:
         return json.load(response)
 
