@@ -11,7 +11,7 @@ import threading
 from typing import Any, Callable, Mapping
 
 
-INVENTORY_SCHEMA_VERSION = 1
+INVENTORY_SCHEMA_VERSION = 2
 DOCKER_TIMEOUT_SECONDS = 5
 MAX_DOCKER_COMMAND_OUTPUT_BYTES = 256 * 1024
 _DOCKER_READ_CHUNK_BYTES = 8192
@@ -289,6 +289,69 @@ def _docker_inventory(
     }
 
 
+# Proposed names are probes, never an assertion that the units exist.
+SERVICE_UNITS = (
+    "mcp-worker.service",
+    "docker.service",
+    "zulip.service",
+    "cybercore.service",
+    "cybercore-agent-a.service",
+    "cybercore-agent-b.service",
+)
+
+
+def _service_inventory(run: RunCallable) -> dict[str, object]:
+    unavailable: dict[str, object] = {"access_status": "unavailable", "running": []}
+    argv = [
+        "/usr/bin/systemctl",
+        "--system",
+        "--no-pager",
+        "--no-ask-password",
+        "--no-legend",
+        "--plain",
+        "--full",
+        "--type=service",
+        "--state=running",
+        "list-units",
+        *SERVICE_UNITS,
+    ]
+    try:
+        result = run(argv, shell=False, timeout=2, check=False, capture_output=True, text=True)
+    except (OSError, subprocess.TimeoutExpired, _OutputLimitExceeded):
+        return unavailable
+    if result.returncode or result.stderr:
+        return unavailable
+
+    running: set[str] = set()
+    for line in result.stdout.splitlines():
+        fields = line.split(maxsplit=4)
+        if (
+            len(fields) < 4
+            or fields[0] not in SERVICE_UNITS
+            or fields[0] in running
+            or fields[1:4] != ["loaded", "active", "running"]
+        ):
+            return unavailable
+        running.add(fields[0])
+    return {"access_status": "ok", "running": sorted(running)}
+
+
+def _validate_services(value: object) -> dict[str, object]:
+    section = _require_exact_dict(value, keys={"access_status", "running"}, label="services")
+    status = section["access_status"]
+    units = section["running"]
+    if (
+        status not in ("ok", "unavailable")
+        or not isinstance(units, list)
+        or len(units) > len(SERVICE_UNITS)
+        or any(not isinstance(unit, str) or unit not in SERVICE_UNITS for unit in units)
+        or units != sorted(set(units))
+        or (status == "unavailable" and units)
+    ):
+        raise ValueError("invalid services evidence")
+    return {"access_status": status, "running": list(units)}
+
+
 def collect_inventory(
     run: RunCallable = _run_bounded_command,
     which: WhichCallable = shutil.which,
@@ -319,6 +382,7 @@ def collect_inventory(
             "free_bytes": int(disk.free),
         },
         "docker": _docker_inventory(run, which),
+        "services": _service_inventory(run),
     }
     return validate_inventory_payload(payload)
 
@@ -375,14 +439,18 @@ def _require_non_empty_text(value: object, label: str, max_length: int) -> str:
 
 
 def validate_inventory_payload(value: object) -> dict[str, object]:
-    root = _require_exact_dict(
-        value,
-        keys={"schema_version", "host", "memory", "root_filesystem", "docker"},
-        label="inventory",
-    )
-    schema_version = _require_int(root["schema_version"], "schema_version")
-    if schema_version != INVENTORY_SCHEMA_VERSION:
+    if not isinstance(value, dict):
+        raise ValueError("inventory does not match the exact inventory schema")
+    schema_version = _require_int(value.get("schema_version"), "schema_version")
+    keys = {"schema_version", "host", "memory", "root_filesystem", "docker"}
+    if schema_version == INVENTORY_SCHEMA_VERSION:
+        keys.add("services")
+    elif schema_version != 1:
         raise ValueError("unsupported inventory schema version")
+    root = _require_exact_dict(value, keys=keys, label="inventory")
+    extra: dict[str, object] = {}
+    if schema_version == INVENTORY_SCHEMA_VERSION:
+        extra["services"] = _validate_services(root["services"])
 
     host = _require_exact_dict(
         root["host"],
@@ -508,6 +576,7 @@ def validate_inventory_payload(value: object) -> dict[str, object]:
             raise ValueError("docker partial_failure state is inconsistent")
 
     return {
+        **extra,
         "schema_version": schema_version,
         "host": normalized_host,
         "memory": normalized_memory,
