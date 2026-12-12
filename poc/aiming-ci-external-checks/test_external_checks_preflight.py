@@ -1,5 +1,5 @@
 """Synthetic-only tests for non-publishing candidate evidence validator."""
-from datetime import datetime
+
 import unittest
 
 from external_checks_preflight import ALLOWED_TOOLS, REQUIRED_CONTEXTS, inspect
@@ -12,10 +12,15 @@ def records():
     return [
         {
             "schema": "aiming-ci-evidence-v1",
-            "repository": REPO, "head_sha": HEAD, "context": context,
-            "result": "PASS", "started_at": "2026-12-12T10:00:00Z",
-            "completed_at": "2026-12-12T10:00:10Z", "runner_id": "isolated-test-runner",
-            "artifact_sha256": "b" * 64, "tool": ALLOWED_TOOLS[context][0],
+            "repository": REPO,
+            "head_sha": HEAD,
+            "context": context,
+            "result": "PASS",
+            "started_at": "2026-12-12T10:00:00Z",
+            "completed_at": "2026-12-12T10:00:10Z",
+            "runner_id": "isolated-test-runner",
+            "artifact_sha256": "b" * 64,
+            "tool": ALLOWED_TOOLS[context][0],
             "profile": ALLOWED_TOOLS[context][1],
         }
         for context in sorted(REQUIRED_CONTEXTS)
@@ -30,12 +35,16 @@ class EvidenceTests(unittest.TestCase):
             self.assertTrue(any(expected in e for e in output.errors), output.errors)
 
     def test_candidate_not_success(self):
-        self.assertEqual(inspect(records(), repo=REPO, expected_head=HEAD).decision,
-                         "REQUIRES_INDEPENDENT_ATTESTATION")
+        self.assertEqual(
+            inspect(records(), repo=REPO, expected_head=HEAD).decision,
+            "REQUIRES_INDEPENDENT_ATTESTATION",
+        )
 
     def test_missing_codeql(self):
-        self.assert_hold([r for r in records() if r["context"] != "codeql"],
-                         "missing_required_contexts")
+        self.assert_hold(
+            [r for r in records() if r["context"] != "codeql"],
+            "missing_required_contexts",
+        )
 
     def test_wrong_head(self):
         rows = records()
@@ -78,10 +87,14 @@ class EvidenceTests(unittest.TestCase):
         self.assert_hold(rows, "unexpected_or_missing_fields")
 
     def test_invalid_head_input(self):
-        self.assertEqual(inspect(records(), repo=REPO, expected_head="abc").decision, "HOLD")
+        self.assertEqual(
+            inspect(records(), repo=REPO, expected_head="abc").decision, "HOLD"
+        )
 
     def test_untrusted_string(self):
-        self.assertEqual(inspect("PASS", repo=REPO, expected_head=HEAD).decision, "HOLD")
+        self.assertEqual(
+            inspect("PASS", repo=REPO, expected_head=HEAD).decision, "HOLD"
+        )
 
 
 if __name__ == "__main__":
