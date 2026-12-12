@@ -8,6 +8,7 @@ import socket
 import sqlite3
 import sys
 import threading
+import time
 from contextlib import closing
 from room import Agent
 from model import model
@@ -151,7 +152,15 @@ def run(root):
         s.bind(str(path))
         s.listen(5)
         s.settimeout(1)
-        previous = signal.signal(signal.SIGTERM, lambda *_: stop.set())
+        deadline = None
+
+        def request_stop(*_):
+            nonlocal deadline
+            if deadline is None:
+                deadline = time.monotonic() + 4
+                stop.set()
+
+        previous = signal.signal(signal.SIGTERM, request_stop)
         try:
             pump.start()
             while not stop.is_set() and pump.is_alive():
@@ -163,10 +172,14 @@ def run(root):
             if not stop.is_set():
                 raise RuntimeError("network worker stopped")
         finally:
-            stop.set()
-            signal.signal(signal.SIGTERM, previous)
+            request_stop()
             if pump.ident is not None:
-                pump.join()
+                pump.join(timeout=max(0, deadline - time.monotonic()))
+                if pump.is_alive():
+                    # A blocked non-daemon thread would keep Python alive. Claims
+                    # are committed before external calls. Leave them unresolved.
+                    os._exit(75)
+            signal.signal(signal.SIGTERM, previous)
 
 
 if __name__ == "__main__":

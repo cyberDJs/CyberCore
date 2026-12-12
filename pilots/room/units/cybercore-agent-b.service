@@ -15,6 +15,7 @@ EnvironmentFile=/etc/cyberdjs/agent-b.env
 ExecStart=/usr/bin/python3 -B /opt/cyberdjs-room/worker.py daemon
 Restart=on-failure
 RestartSec=30
+TimeoutStopSec=10s
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes

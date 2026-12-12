@@ -226,7 +226,10 @@ class Agent:
                     continue
                 if found is not None:
                     if found != e:
-                        raise ValueError("delivery conflict")
+                        # Never overwrite or resend the disputed envelope.
+                        with self.db:
+                            self._state(mid, "held")
+                        continue
                     with self.db:
                         self._state(mid, "sent")
                     continue
