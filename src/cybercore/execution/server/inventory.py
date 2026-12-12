@@ -303,14 +303,20 @@ SERVICE_UNITS = (
 def _service_inventory(run: RunCallable) -> dict[str, object]:
     unavailable: dict[str, object] = {"access_status": "unavailable", "running": []}
     argv = [
-        "/usr/bin/systemctl", "--system", "--no-pager", "--no-ask-password",
-        "--no-legend", "--plain", "--full", "--type=service", "--state=running",
-        "list-units", *SERVICE_UNITS,
+        "/usr/bin/systemctl",
+        "--system",
+        "--no-pager",
+        "--no-ask-password",
+        "--no-legend",
+        "--plain",
+        "--full",
+        "--type=service",
+        "--state=running",
+        "list-units",
+        *SERVICE_UNITS,
     ]
     try:
-        result = run(
-            argv, shell=False, timeout=2, check=False, capture_output=True, text=True
-        )
+        result = run(argv, shell=False, timeout=2, check=False, capture_output=True, text=True)
     except (OSError, subprocess.TimeoutExpired, _OutputLimitExceeded):
         return unavailable
     if result.returncode or result.stderr:

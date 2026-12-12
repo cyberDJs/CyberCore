@@ -72,7 +72,14 @@ def test_collect_inventory_is_bounded_and_structured() -> None:
 
     payload = collect_inventory(run=fake_run, which=lambda _: "/usr/bin/docker")
     assert payload["schema_version"] == 2
-    assert set(payload) == {"schema_version", "host", "memory", "root_filesystem", "docker", "services"}
+    assert set(payload) == {
+        "schema_version",
+        "host",
+        "memory",
+        "root_filesystem",
+        "docker",
+        "services",
+    }
     docker = payload["docker"]
     assert isinstance(docker, dict)
     assert docker["access_status"] in {"ok", "not_installed"}
@@ -797,13 +804,24 @@ def test_service_subset_and_legacy_boundary() -> None:
     def fake_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         assert kwargs["timeout"] == 2 and kwargs["shell"] is False
         assert argv[:10] == [
-            "/usr/bin/systemctl", "--system", "--no-pager", "--no-ask-password",
-            "--no-legend", "--plain", "--full", "--type=service", "--state=running",
+            "/usr/bin/systemctl",
+            "--system",
+            "--no-pager",
+            "--no-ask-password",
+            "--no-legend",
+            "--plain",
+            "--full",
+            "--type=service",
+            "--state=running",
             "list-units",
         ]
         assert argv[10:] == [
-            "mcp-worker.service", "docker.service", "zulip.service",
-            "cybercore.service", "cybercore-agent-a.service", "cybercore-agent-b.service",
+            "mcp-worker.service",
+            "docker.service",
+            "zulip.service",
+            "cybercore.service",
+            "cybercore-agent-a.service",
+            "cybercore-agent-b.service",
         ]
         output = "mcp-worker.service loaded active running private description\n"
         return subprocess.CompletedProcess(argv, 0, stdout=output, stderr="")
