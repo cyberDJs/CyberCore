@@ -4,6 +4,7 @@ Verifies a detached operator-key signature and exact expected job identity,
 then records its consumption in SQLite. This does NOT establish execution
 provenance, authorize publishing Checks, or handle production credentials.
 """
+
 from __future__ import annotations
 
 import hashlib
