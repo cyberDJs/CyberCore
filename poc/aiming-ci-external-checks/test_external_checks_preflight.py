@@ -87,14 +87,10 @@ class EvidenceTests(unittest.TestCase):
         self.assert_hold(rows, "unexpected_or_missing_fields")
 
     def test_invalid_head_input(self):
-        self.assertEqual(
-            inspect(records(), repo=REPO, expected_head="abc").decision, "HOLD"
-        )
+        self.assertEqual(inspect(records(), repo=REPO, expected_head="abc").decision, "HOLD")
 
     def test_untrusted_string(self):
-        self.assertEqual(
-            inspect("PASS", repo=REPO, expected_head=HEAD).decision, "HOLD"
-        )
+        self.assertEqual(inspect("PASS", repo=REPO, expected_head=HEAD).decision, "HOLD")
 
 
 if __name__ == "__main__":
