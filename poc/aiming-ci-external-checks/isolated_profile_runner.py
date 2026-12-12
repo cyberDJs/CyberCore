@@ -4,6 +4,7 @@ This runs allowlisted tests within a deliberately restricted ephemeral Docker
 container from a clean exact-SHA Git checkout. It is not a trusted attestation,
 CI release gate, credential authority, or external deployment entrypoint.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -43,9 +44,7 @@ class LocalResult:
 
 
 def _call(args: list[str], *, timeout: int) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(
-        args, check=False, capture_output=True, timeout=timeout, shell=False
-    )
+    return subprocess.run(args, check=False, capture_output=True, timeout=timeout, shell=False)
 
 
 def run_profile(
@@ -79,12 +78,8 @@ def run_profile(
     if not checkout.is_dir() or not (checkout / ".git").exists():
         raise RunnerBlocked("not a git checkout")
     try:
-        actual = _call(
-            ["git", "-C", str(checkout), "rev-parse", "HEAD"], timeout=8
-        )
-        clean = _call(
-            ["git", "-C", str(checkout), "status", "--porcelain"], timeout=8
-        )
+        actual = _call(["git", "-C", str(checkout), "rev-parse", "HEAD"], timeout=8)
+        clean = _call(["git", "-C", str(checkout), "status", "--porcelain"], timeout=8)
         if (
             actual.returncode != 0
             or actual.stdout.strip() != expected_sha.encode()
@@ -96,26 +91,46 @@ def run_profile(
             ["docker", "image", "inspect", image_id, "--format", "{{.Id}}"],
             timeout=10,
         )
-        if (
-            inspected.returncode != 0
-            or inspected.stdout.strip() != image_id.encode()
-        ):
+        if inspected.returncode != 0 or inspected.stdout.strip() != image_id.encode():
             raise RunnerBlocked("image digest mismatch or missing")
         command = [
-            "docker", "run", "--rm", "--network", "none", "--read-only",
-            "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-            "--pids-limit", "96", "--memory", "256m", "--memory-swap", "256m",
-            "--cpus", "0.75", "--user", "65534:65534",
-            "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m,mode=1777",
-            "--env", "HOME=/tmp", "--env", "PYTHONPYCACHEPREFIX=/tmp/pycache",
-            "--mount", f"type=bind,src={checkout},dst=/repo,readonly",
-            "--workdir", "/repo", "--entrypoint", "python",
-            image_id, *PROFILES[profile][1:],
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--read-only",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--pids-limit",
+            "96",
+            "--memory",
+            "256m",
+            "--memory-swap",
+            "256m",
+            "--cpus",
+            "0.75",
+            "--user",
+            "65534:65534",
+            "--tmpfs",
+            "/tmp:rw,noexec,nosuid,size=64m,mode=1777",
+            "--env",
+            "HOME=/tmp",
+            "--env",
+            "PYTHONPYCACHEPREFIX=/tmp/pycache",
+            "--mount",
+            f"type=bind,src={checkout},dst=/repo,readonly",
+            "--workdir",
+            "/repo",
+            "--entrypoint",
+            "python",
+            image_id,
+            *PROFILES[profile][1:],
         ]
         outcome = _call(command, timeout=timeout_seconds)
-        after = _call(
-            ["git", "-C", str(checkout), "status", "--porcelain"], timeout=8
-        )
+        after = _call(["git", "-C", str(checkout), "status", "--porcelain"], timeout=8)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RunnerBlocked("operator runner unavailable or timed out") from exc
     if after.returncode != 0 or after.stdout.strip():
@@ -125,9 +140,7 @@ def run_profile(
         source_sha=expected_sha,
         image_id=image_id,
         exit_code=outcome.returncode,
-        output_sha256=hashlib.sha256(
-            outcome.stdout + b"\n" + outcome.stderr
-        ).hexdigest(),
+        output_sha256=hashlib.sha256(outcome.stdout + b"\n" + outcome.stderr).hexdigest(),
         decision="LOCAL_SUCCESS_NOT_ATTESTED"
         if outcome.returncode == 0
         else "LOCAL_FAILURE_NOT_ATTESTED",
