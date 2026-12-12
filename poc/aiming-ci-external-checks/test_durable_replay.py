@@ -1,4 +1,5 @@
 """Synthetic offline tests for transactional webhook delivery reservation."""
+
 import concurrent.futures
 import sqlite3
 import tempfile
