@@ -3,24 +3,42 @@
 Evidence content is untrusted until independently authenticated and tied to a trusted runner.
 A successful preflight is NOT authorization to create a GitHub Check Run.
 """
+
 from __future__ import annotations
 
 import json
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
-REQUIRED_CONTEXTS = frozenset({
-    "tests (python 3.11)", "tests (python 3.12)",
-    "tests (python 3.13)", "tests (python 3.14)",
-    "quality", "package", "codeql",
-})
+REQUIRED_CONTEXTS = frozenset(
+    {
+        "tests (python 3.11)",
+        "tests (python 3.12)",
+        "tests (python 3.13)",
+        "tests (python 3.14)",
+        "quality",
+        "package",
+        "codeql",
+    }
+)
 SHA = re.compile(r"[a-f0-9]{40}\Z")
-EVIDENCE_KEYS = frozenset({
-    "schema", "repository", "head_sha", "context", "result", "started_at",
-    "completed_at", "runner_id", "artifact_sha256", "tool", "profile",
-})
+EVIDENCE_KEYS = frozenset(
+    {
+        "schema",
+        "repository",
+        "head_sha",
+        "context",
+        "result",
+        "started_at",
+        "completed_at",
+        "runner_id",
+        "artifact_sha256",
+        "tool",
+        "profile",
+    }
+)
 ALLOWED_TOOLS = {
     "tests (python 3.11)": ("python", "3.11"),
     "tests (python 3.12)": ("python", "3.12"),
@@ -43,15 +61,13 @@ def _utc(value: Any) -> datetime | None:
     if not isinstance(value, str) or not value.endswith("Z"):
         return None
     try:
-        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        return dt if dt.tzinfo == timezone.utc else None
+        dt = datetime.fromisoformat(value)
+        return dt if dt.tzinfo == UTC else None
     except ValueError:
         return None
 
 
-def inspect(
-    evidence: Any, *, repo: str, expected_head: str
-) -> Preflight:
+def inspect(evidence: Any, *, repo: str, expected_head: str) -> Preflight:
     """Check only shape, consistency, and declared tool mappings.
 
     Does NOT establish artifact authenticity or independently prove a test ran.
@@ -106,8 +122,11 @@ def inspect(
         errors.append("missing_required_contexts")
     # Never emit PASS/success: GitHub App must verify evidence provenance, trusted run,
     # exact SHA, authorization, CodeQL scanner/queries and isolated result.
-    return Preflight("HOLD" if errors else "REQUIRES_INDEPENDENT_ATTESTATION",
-                     tuple(errors), tuple(sorted(set(covered))))
+    return Preflight(
+        "HOLD" if errors else "REQUIRES_INDEPENDENT_ATTESTATION",
+        tuple(errors),
+        tuple(sorted(set(covered))),
+    )
 
 
 SHA256 = re.compile(r"[a-f0-9]{64}\Z")
@@ -115,7 +134,10 @@ SHA256 = re.compile(r"[a-f0-9]{64}\Z")
 
 def main() -> int:
     import argparse
-    parser = argparse.ArgumentParser(description="Read-only evidence consistency preflight")
+
+    parser = argparse.ArgumentParser(
+        description="Read-only evidence consistency preflight"
+    )
     parser.add_argument("--evidence", required=True)
     parser.add_argument("--repo", required=True)
     parser.add_argument("--head", required=True)
@@ -123,8 +145,16 @@ def main() -> int:
     with open(args.evidence, encoding="utf-8") as fh:
         data = json.load(fh)
     result = inspect(data, repo=args.repo, expected_head=args.head)
-    print(json.dumps({"decision": result.decision, "errors": result.errors,
-                      "covered": result.covered}, sort_keys=True))
+    print(
+        json.dumps(
+            {
+                "decision": result.decision,
+                "errors": result.errors,
+                "covered": result.covered,
+            },
+            sort_keys=True,
+        )
+    )
     return 0 if result.decision == "REQUIRES_INDEPENDENT_ATTESTATION" else 2
 
 
