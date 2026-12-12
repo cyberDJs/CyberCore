@@ -1,4 +1,5 @@
 """Synthetic-only signed GitHub event negatives. No external calls."""
+
 import hashlib
 import hmac
 import json
