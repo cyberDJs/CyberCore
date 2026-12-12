@@ -3,6 +3,7 @@
 There is deliberately NO subprocess execution, GitHub App, production identity,
 network access, source fetch, trusted attestation or Check Runs publisher.
 """
+
 import hashlib
 import hmac
 import json
@@ -42,10 +43,7 @@ def synthetic_result(code=0, head=HEAD):
         image_id=IMAGE,
         exit_code=code,
         output_sha256=hashlib.sha256(b"synthetic stdout").hexdigest(),
-        decision=(
-            "LOCAL_SUCCESS_NOT_ATTESTED" if code == 0
-            else "LOCAL_FAILURE_NOT_ATTESTED"
-        ),
+        decision=("LOCAL_SUCCESS_NOT_ATTESTED" if code == 0 else "LOCAL_FAILURE_NOT_ATTESTED"),
     )
 
 
