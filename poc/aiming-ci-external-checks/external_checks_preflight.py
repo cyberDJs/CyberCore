@@ -135,9 +135,7 @@ SHA256 = re.compile(r"[a-f0-9]{64}\Z")
 def main() -> int:
     import argparse
 
-    parser = argparse.ArgumentParser(
-        description="Read-only evidence consistency preflight"
-    )
+    parser = argparse.ArgumentParser(description="Read-only evidence consistency preflight")
     parser.add_argument("--evidence", required=True)
     parser.add_argument("--repo", required=True)
     parser.add_argument("--head", required=True)
