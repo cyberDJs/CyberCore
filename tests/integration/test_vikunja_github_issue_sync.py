@@ -37,8 +37,33 @@ class SyncTests(unittest.TestCase):
 
     def test_vikunja_empty_project_is_safe(self):
         import unittest.mock
-        with unittest.mock.patch.object(sync, "fetch_json", return_value=None):
+        with unittest.mock.patch.object(sync, "fetch_json", return_value={"items": [], "total_pages": 0}):
             self.assertEqual(sync.list_project_tasks("https://tasks.cyberdjs.org", 4, "placeholder"), [])
+
+    def test_paginated_tasks_and_no_silent_fallback(self):
+        import unittest.mock
+        pages = [
+            {"items": [{"id": 1, "description": "First"}], "total_pages": 2},
+            {"items": [{"id": 2, "description": "Second"}], "total_pages": 2},
+        ]
+        with unittest.mock.patch.object(sync, "fetch_json", side_effect=pages) as fetch:
+            items = sync.list_project_tasks("https://tasks.cyberdjs.org", 4, "placeholder")
+            self.assertEqual(len(items), 2)
+            self.assertEqual(fetch.call_count, 2)
+        with unittest.mock.patch.object(sync, "fetch_json", return_value=[]):
+            with self.assertRaises(ValueError):
+                sync.list_project_tasks("https://tasks.cyberdjs.org", 4, "placeholder")
+
+    def test_create_uses_v2_post(self):
+        import unittest.mock
+        from io import BytesIO
+        fake = unittest.mock.MagicMock()
+        fake.__enter__.return_value = BytesIO(b'{"id":7}')
+        with unittest.mock.patch.object(sync.urllib.request, "urlopen", return_value=fake) as open_:
+            sync.create_vikunja_task("https://tasks.cyberdjs.org", 4, "fake", {"title":"test"})
+            req = open_.call_args.args[0]
+            self.assertEqual(req.get_method(), "POST")
+            self.assertEqual(req.full_url, "https://tasks.cyberdjs.org/api/v2/projects/4/tasks")
 
     def test_api_create_is_not_triggered_in_dry_run(self):
         import unittest.mock
