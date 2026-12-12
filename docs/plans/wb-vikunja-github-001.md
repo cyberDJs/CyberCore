@@ -16,6 +16,16 @@ Scope: dedicated shared CyberDJs project only. This branch is **not deployed**.
 - Apply requires `GITHUB_TOKEN`, `VIKUNJA_TOKEN`, and an **explicit dedicated team project ID greater than 2**.
 - Default is dry-run. No API credentials should appear in CLI arguments, logs, PRs or tracked files.
 
+## 2026-12-12 verification update
+
+- Authenticated GitHub CLI on operator Mac used for **read-only dry-run**: CyberCore 5 open issues; CyberSKILLS 0; five planned imports.
+- The seven isolated unit tests and Python compilation passed on the updated PR head. This is not a full integration or production PASS.
+- Dedicated shared project ID 4 exists and is team-shared with Eimy. No writes or scheduling done.
+- Vikunja v2.5.0 falls within published GHSA-9rg3-v78m-26q8 (token-scoped task expand access); patched in v2.6.0. Treat as a security gate: **do not activate integration tokens or sync in production** until an upgrade to a verified patched version or independently approved least-privilege bot-user mitigation is completed.
+- The script is now hard-bound to project ID 4 and defaults to at most one create on apply, with no automatic retries.
+- Live destination API list, write permissions, idempotency against actual Vikunja, and Eimy project visibility have not been independently proven end-to-end.
+- No service tokens have been requested in chat, created, or distributed; no full data import has occurred.
+
 ## Pre-deploy gates
 1. Independent code review and offline tests including pagination, idempotency, permission denials, rate limiting, partial failure, and duplicate protection.
 2. Create dedicated `CyberDJs GitHub Issues` project, never expose Inbox or DeepSELF.
