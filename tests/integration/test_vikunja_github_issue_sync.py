@@ -30,6 +30,23 @@ class SyncTests(unittest.TestCase):
             [{"description": "Manual private task"}, {"description": ""}])
         self.assertEqual(len(plan), 1)
 
+    def test_description_has_real_line_breaks(self):
+        value = sync.task_payload("cyberDJs/CyberCore", {"number": 7, "title": "test"})
+        self.assertIn("\\n\\n<!-- github-issue:", value["description"])
+        self.assertNotIn("\\\\n", value["description"])
+
+    def test_vikunja_empty_project_is_safe(self):
+        import unittest.mock
+        with unittest.mock.patch.object(sync, "fetch_json", return_value=None):
+            self.assertEqual(sync.list_project_tasks("https://tasks.cyberdjs.org", 4, "placeholder"), [])
+
+    def test_api_create_is_not_triggered_in_dry_run(self):
+        import unittest.mock
+        with unittest.mock.patch.object(sync, "github_open_issues", return_value=[]), \\
+                unittest.mock.patch.object(sync, "create_vikunja_task") as create:
+            sync.main(["--project-id", "4"])
+            create.assert_not_called()
+
     def test_disallowed_repo(self):
         with self.assertRaises(ValueError):
             sync.github_open_issues("thirdparty/secretrepo")
