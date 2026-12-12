@@ -3,6 +3,7 @@
 No subprocess, shell, network, GitHub credentials, CI execution, or check publishing.
 The lease is a concurrency fence, NOT authentication or signed execution evidence.
 """
+
 from __future__ import annotations
 
 import secrets
@@ -121,9 +122,7 @@ class LeasedOutboxWorker:
                         (token, until, row[0]),
                     )
                     conn.execute("COMMIT")
-                    return LeasedJob(
-                        row[0], row[1], row[2], row[3], row[4] + 1, token, until
-                    )
+                    return LeasedJob(row[0], row[1], row[2], row[3], row[4] + 1, token, until)
                 except BaseException:
                     conn.execute("ROLLBACK")
                     raise
@@ -163,8 +162,10 @@ class LeasedOutboxWorker:
                     if row is None:
                         conn.execute("COMMIT")
                         return False
-                    state = "done" if success else (
-                        "dead" if row[0] >= self.max_attempts else "pending"
+                    state = (
+                        "done"
+                        if success
+                        else ("dead" if row[0] >= self.max_attempts else "pending")
                     )
                     conn.execute(
                         "UPDATE worker_claims SET state=?, claim_token=NULL, "
