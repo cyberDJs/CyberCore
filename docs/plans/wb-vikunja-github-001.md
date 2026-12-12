@@ -26,6 +26,17 @@ Scope: dedicated shared CyberDJs project only. This branch is **not deployed**.
 - Live destination API list, write permissions, idempotency against actual Vikunja, and Eimy project visibility have not been independently proven end-to-end.
 - No service tokens have been requested in chat, created, or distributed; no full data import has occurred.
 
+## Verified production upgrade (2026-12-12 UTC)
+
+- Production tasks.cyberdjs.org upgraded Vikunja v2.5.0 to v2.8.0 with pinned image SHA256 35d937baf3b5d5803bed6b9e11d007448b7b536df9e4346dc35551e1072636c3.
+- Verified fresh consistent PostgreSQL backup, SHA256 checks, off-host copy, isolated restore, and database/table row counts before production change.
+- Restored test DB migrated to v2.8.0 and ran the app successfully. The original v2.5.0 app also successfully restarted against the migrated test DB in an isolated rollback smoke test.
+- Before production deployment, app was stopped and another DB/config/files backup taken. Old compose and image retained.
+- Production v2.8.0 API returned HTTP 200 on HTTPS. Migration succeeded; 2 users, 4 projects, 5 tasks, 2 team memberships, 1 team-project grant preserved. Other containers running.
+- Production API token count = 0; project 4 task count = 0; unauthenticated API request denied (401). No sync task, API secret, or periodic job deployed.
+- QA containers/networks/volumes removed after tests. Off-host encrypted archive remains. FileVault disabled on Mac and temporary plaintext backup copies remain: follow up under scoped approval.
+- Integration remains HOLD until dedicated service identity, minimally scoped API token and project 4 membership are explicitly approved, tested and safely stored.
+
 ## Pre-deploy gates
 1. Independent code review and offline tests including pagination, idempotency, permission denials, rate limiting, partial failure, and duplicate protection.
 2. Create dedicated `CyberDJs GitHub Issues` project, never expose Inbox or DeepSELF.
