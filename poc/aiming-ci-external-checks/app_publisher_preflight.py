@@ -4,6 +4,7 @@ This module never POSTs, installs an app, handles tokens or returns an
 authorization to emit success. Runtime API observations must be separately
 verified on a disposable repo before production use.
 """
+
 from __future__ import annotations
 
 import re
@@ -12,15 +13,17 @@ from dataclasses import dataclass
 EXPECTED_REPOSITORY = "cyberDJs/CyberCore"
 EXPECTED_APP_SLUG = "cyberdjs-aiming-ci"
 SHA = re.compile(r"[a-f0-9]{40}\Z")
-CONTEXTS = frozenset({
-    "aiming/tests-py311",
-    "aiming/tests-py312",
-    "aiming/tests-py313",
-    "aiming/tests-py314",
-    "aiming/quality",
-    "aiming/package",
-    "aiming/codeql",
-})
+CONTEXTS = frozenset(
+    {
+        "aiming/tests-py311",
+        "aiming/tests-py312",
+        "aiming/tests-py313",
+        "aiming/tests-py314",
+        "aiming/quality",
+        "aiming/package",
+        "aiming/codeql",
+    }
+)
 
 
 @dataclass(frozen=True)
