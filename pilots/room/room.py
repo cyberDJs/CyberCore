@@ -136,10 +136,23 @@ class Agent:
     def held(self):
         """IDs requiring manual review after conflict or interrupted inference."""
         return [r[0] for r in self.db.execute(
-            "SELECT mid FROM journal WHERE state IN ('held','inferring')")]
+            "SELECT mid FROM journal WHERE state IN ('held','inferring','delivery_unknown')")]
 
     def flush(self, transport):
         """Drain durable work. Exceptions preserve pending work for a later invocation."""
+        recover = getattr(type(self.model), "cached_result", None)
+        if recover is not None:
+            for row in self.db.execute("SELECT * FROM journal WHERE state='inferring'").fetchall():
+                result = recover(self.model, row["mid"])
+                if result is None:
+                    continue
+                expires = json.loads(row["payload"])["expires_at"]
+                with self.db:
+                    if expires <= self.clock():
+                        self._state(row["mid"], "expired")
+                    else:
+                        self._outgoing(result, row["cid"], expires, row["mid"])
+                        self._state(row["mid"], "handled")
         for row in self.db.execute("SELECT * FROM journal WHERE state='queued'").fetchall():
             e = json.loads(row["payload"])
             with self.db:
@@ -157,25 +170,47 @@ class Agent:
             with self.db:
                 self._outgoing(text, row["cid"], e["expires_at"], row["mid"])
                 self._state(row["mid"], "handled")
+        unresolved = None
         for row in self.db.execute(
                 "SELECT * FROM journal WHERE state IN ('outbox','sending')").fetchall():
             e = json.loads(row["payload"])
             mid = row["mid"]
             if e["expires_at"] <= self.clock():
                 with self.db:
-                    self._state(mid, "expired")
+                    state = "expired"
+                    if row["state"] == "sending":
+                        state = "delivery_unknown"
+                        try:
+                            if transport.lookup(self.identity, mid) == e:
+                                state = "sent"
+                        except Exception:
+                            pass  # retain uncertainty, never resend after expiry
+                    self._state(mid, state)
                 continue
             if row["state"] == "sending":
                 # None is reserved for *proven* absence. Unknown must raise.
-                found = transport.lookup(self.identity, mid)
+                try:
+                    found = transport.lookup(self.identity, mid)
+                except Exception as exc:
+                    unresolved = exc
+                    continue
                 if found is not None:
                     if found != e:
                         raise ValueError("delivery conflict")
                     with self.db:
                         self._state(mid, "sent")
                     continue
+            if hasattr(type(transport), "encode"):
+                try:
+                    transport.encode(e)
+                except ValueError:
+                    with self.db:
+                        self._state(mid, "held")
+                    continue
             with self.db:
                 self._state(mid, "sending")
             transport.send(e)
             with self.db:
                 self._state(mid, "sent")
+        if unresolved is not None:
+            raise unresolved

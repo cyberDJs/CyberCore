@@ -45,6 +45,10 @@ class WorkerTest(unittest.TestCase):
         rows = []
         def transport(uid, me, peer):
             def http(method, path, fields):
+                if path == "/streams/52":
+                    return dict(result="success", stream=dict(stream_id=52, invite_only=True, is_web_public=False))
+                if path == "/streams/52/members":
+                    return dict(result="success", subscribers=[1, 2])
                 if path == "/users/me":
                     return dict(result="success", user_id=uid)
                 if method == "POST":

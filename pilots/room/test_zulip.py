@@ -19,6 +19,10 @@ class TestZulip(unittest.TestCase):
 
     def api(self, uid):
         def call(method, path, fields):
+            if path == "/streams/33":
+                return dict(result="success", stream=dict(stream_id=33, invite_only=True, is_web_public=False))
+            if path == "/streams/33/members":
+                return dict(result="success", subscribers=[10, 20])
             if path == '/users/me':
                 return dict(result='success', user_id=uid)
             self.assertEqual(path, '/messages')

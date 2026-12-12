@@ -19,6 +19,10 @@ class Guard:
         self.db.execute("CREATE TABLE IF NOT EXISTS calls(id TEXT PRIMARY KEY, result TEXT)")
         self.limit, self.infer = limit, infer
 
+    def cached_result(self, mid):
+        row = self.db.execute("SELECT result FROM calls WHERE id=?", (mid,)).fetchone()
+        return row[0] if row else None
+
     def __call__(self, text, mid):
         row = self.db.execute("SELECT result FROM calls WHERE id=?", (mid,)).fetchone()
         if row:
@@ -71,7 +75,10 @@ def handle(conn, agent):
     with conn:
         conn.settimeout(2)
         try:
-            op, arg = read(conn)
+            frame = read(conn)
+            if not isinstance(frame, list) or len(frame) != 2:
+                return
+            op, arg = frame
             if not isinstance(arg, str) or not arg.strip() or len(arg) > 4000:
                 return
             action = {"ask": agent.ask, "answer": agent.answer}[op]

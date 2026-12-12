@@ -69,7 +69,21 @@ class ZulipTransport:
         if type(uid) is not int or uid != self.user_id:
             raise PermissionError('account mismatch')
 
-    def send(self, envelope):
+        path = f"/streams/{self.stream_id}"
+        stream = self._call("GET", path).get("stream")
+        if (not isinstance(stream, dict)
+                or type(stream.get("stream_id")) is not int
+                or stream["stream_id"] != self.stream_id
+                or stream.get("invite_only") is not True
+                or stream.get("is_web_public") is not False):
+            raise PermissionError("private channel required")
+        members = self._call("GET", path + "/members").get("subscribers")
+        if (not isinstance(members, list) or len(members) != 2
+                or any(type(i) is not int for i in members)
+                or set(members) != {self.user_id, self.peer_id}):
+            raise PermissionError("unexpected channel membership")
+
+    def encode(self, envelope):
         if envelope.get('sender') != self.identity or envelope.get('recipient') != self.peer:
             raise PermissionError('wrong route')
         content = 'CDJR1.' + base64.urlsafe_b64encode(
@@ -77,6 +91,10 @@ class ZulipTransport:
                        allow_nan=False).encode()).decode()
         if len(content) > 10000:
             raise ValueError('oversize envelope')
+        return content
+
+    def send(self, envelope):
+        content = self.encode(envelope)
         self._verify()
         mid = self._call('POST', '/messages', type='stream', to=self.stream_id,
                          topic=self.topic, content=content).get('id')
@@ -97,13 +115,15 @@ class ZulipTransport:
             if (not isinstance(row, dict) or type(row.get('id')) is not int
                     or row['id'] <= last or row.get('type') != 'stream'
                     or type(row.get('stream_id')) is not int
-                    or row['stream_id'] != self.stream_id or row.get('subject') != self.topic):
+                    or row['stream_id'] != self.stream_id or not isinstance(row.get('subject'), str)
+                    or row['subject'].casefold() != self.topic.casefold()):
                 raise DeliveryUnknown('invalid history scope or ordering')
             last = row['id']
         return rows
 
-    @staticmethod
-    def _decode(row, uid):
+    def _decode(self, row, uid):
+        if row.get('subject') != self.topic:
+            return None
         data = row.get('content')
         if (type(row.get('sender_id')) is not int or row['sender_id'] != uid
                 or row.get('last_edit_timestamp') is not None
