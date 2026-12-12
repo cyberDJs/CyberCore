@@ -48,7 +48,7 @@ class OperatorWitnessTests(unittest.TestCase):
     def test_perfect_claim_is_only_hold(self):
         r = self.decide()
         self.assertEqual(r.verdict, "HOLD")
-        self.assertIn("requires_independent_witness_identity", r.reasons)
+        self.assertIn("consistency_only_requires_independent_witness_identity", r.reasons)
 
     def test_bad_expected_commit_rejected(self):
         self.assertEqual(self.decide(expected_sha="main").verdict, "REJECT")
