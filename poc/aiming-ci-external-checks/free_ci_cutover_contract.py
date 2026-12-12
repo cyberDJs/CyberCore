@@ -3,29 +3,34 @@
 Does NOT access GitHub APIs, issue checks, change branch rules or approve merges.
 All new contexts are intentionally distinct from existing Actions context names.
 """
+
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
 
-LEGACY_REQUIRED = frozenset({
-    "tests (python 3.11)",
-    "tests (python 3.12)",
-    "tests (python 3.13)",
-    "tests (python 3.14)",
-    "quality",
-    "package",
-    "codeql",
-})
-EXTERNAL_REQUIRED = frozenset({
-    "aiming/tests-py311",
-    "aiming/tests-py312",
-    "aiming/tests-py313",
-    "aiming/tests-py314",
-    "aiming/quality",
-    "aiming/package",
-    "aiming/codeql",
-})
+LEGACY_REQUIRED = frozenset(
+    {
+        "tests (python 3.11)",
+        "tests (python 3.12)",
+        "tests (python 3.13)",
+        "tests (python 3.14)",
+        "quality",
+        "package",
+        "codeql",
+    }
+)
+EXTERNAL_REQUIRED = frozenset(
+    {
+        "aiming/tests-py311",
+        "aiming/tests-py312",
+        "aiming/tests-py313",
+        "aiming/tests-py314",
+        "aiming/quality",
+        "aiming/package",
+        "aiming/codeql",
+    }
+)
 SHA = re.compile(r"[a-f0-9]{40}\Z")
 CONTEXT = re.compile(r"aiming/[a-z0-9-]{3,48}\Z")
 REPOSITORY = "cyberDJs/CyberCore"
