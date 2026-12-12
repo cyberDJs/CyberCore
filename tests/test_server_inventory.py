@@ -66,11 +66,13 @@ def test_collect_inventory_is_bounded_and_structured() -> None:
                 "Reclaimable": "500MB (25%)",
             }
             return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(row) + "\n", stderr="")
+        if argv[0] == "/usr/bin/systemctl":
+            return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
         raise AssertionError(argv)
 
     payload = collect_inventory(run=fake_run, which=lambda _: "/usr/bin/docker")
-    assert payload["schema_version"] == 1
-    assert set(payload) == {"schema_version", "host", "memory", "root_filesystem", "docker"}
+    assert payload["schema_version"] == 2
+    assert set(payload) == {"schema_version", "host", "memory", "root_filesystem", "docker", "services"}
     docker = payload["docker"]
     assert isinstance(docker, dict)
     assert docker["access_status"] in {"ok", "not_installed"}
@@ -166,6 +168,8 @@ def test_docker_subcommand_failure_is_reported_as_partial_failure() -> None:
                 "Reclaimable": "100MB (10%)",
             }
             return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(row) + "\n", stderr="")
+        if argv[0] == "/usr/bin/systemctl":
+            return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
         raise AssertionError(argv)
 
     payload = collect_inventory(run=fake_run, which=lambda _: "/usr/bin/docker")
@@ -191,6 +195,8 @@ def test_docker_timeout_is_reported_as_partial_failure() -> None:
             return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(row) + "\n", stderr="")
         if argv[1:3] == ["system", "df"]:
             raise subprocess.TimeoutExpired(argv, 5)
+        if argv[0] == "/usr/bin/systemctl":
+            return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
         raise AssertionError(argv)
 
     payload = collect_inventory(run=fake_run, which=lambda _: "/usr/bin/docker")
@@ -213,6 +219,8 @@ def test_malformed_docker_row_is_reported_as_partial_failure() -> None:
                 stderr="",
             )
         if argv[1:3] == ["system", "df"]:
+            return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+        if argv[0] == "/usr/bin/systemctl":
             return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
         raise AssertionError(argv)
 
@@ -321,6 +329,8 @@ def test_missing_container_field_is_partial_failure_not_fabricated_data() -> Non
             return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(row) + "\n", stderr="")
         if argv[1:3] == ["system", "df"]:
             return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+        if argv[0] == "/usr/bin/systemctl":
+            return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
         raise AssertionError(argv)
 
     payload = collect_inventory(run=fake_run, which=lambda _: "/usr/bin/docker")
@@ -349,6 +359,8 @@ def test_empty_required_container_field_is_partial_failure() -> None:
                 stderr="",
             )
         if argv[1:3] == ["system", "df"]:
+            return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+        if argv[0] == "/usr/bin/systemctl":
             return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
         raise AssertionError(argv)
 
@@ -379,6 +391,8 @@ def test_whitespace_required_container_field_is_partial_failure() -> None:
             )
         if argv[1:3] == ["system", "df"]:
             return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+        if argv[0] == "/usr/bin/systemctl":
+            return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
         raise AssertionError(argv)
 
     payload = collect_inventory(run=fake_run, which=lambda _: "/usr/bin/docker")
@@ -403,6 +417,8 @@ def test_non_string_storage_field_is_partial_failure_not_stringified() -> None:
                 "Reclaimable": "100MB (10%)",
             }
             return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(row) + "\n", stderr="")
+        if argv[0] == "/usr/bin/systemctl":
+            return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
         raise AssertionError(argv)
 
     payload = collect_inventory(run=fake_run, which=lambda _: "/usr/bin/docker")
@@ -419,6 +435,8 @@ def test_empty_storage_output_is_partial_failure() -> None:
         if argv[1:3] == ["ps", "--size"]:
             return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
         if argv[1:3] == ["system", "df"]:
+            return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+        if argv[0] == "/usr/bin/systemctl":
             return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
         raise AssertionError(argv)
 
@@ -772,4 +790,68 @@ def test_validator_rejects_whitespace_only_docker_server_version() -> None:
     }
 
     with pytest.raises(ValueError, match="docker server_version must not be empty"):
+        validate_inventory_payload(payload)
+
+
+def test_service_subset_and_legacy_boundary() -> None:
+    def fake_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        assert kwargs["timeout"] == 2 and kwargs["shell"] is False
+        assert argv[:10] == [
+            "/usr/bin/systemctl", "--system", "--no-pager", "--no-ask-password",
+            "--no-legend", "--plain", "--full", "--type=service", "--state=running",
+            "list-units",
+        ]
+        assert argv[10:] == [
+            "mcp-worker.service", "docker.service", "zulip.service",
+            "cybercore.service", "cybercore-agent-a.service", "cybercore-agent-b.service",
+        ]
+        output = "mcp-worker.service loaded active running private description\n"
+        return subprocess.CompletedProcess(argv, 0, stdout=output, stderr="")
+
+    payload = collect_inventory(run=fake_run, which=lambda _: None)
+    assert payload["services"] == {"access_status": "ok", "running": ["mcp-worker.service"]}
+    assert "private" not in json.dumps(payload)
+    assert validate_inventory_payload(payload) == payload
+    with pytest.raises(ValueError):
+        validate_inventory_payload({**payload, "schema_version": 1})
+    del payload["services"]
+    with pytest.raises(ValueError):
+        validate_inventory_payload(payload)
+    payload["schema_version"] = 1
+    assert validate_inventory_payload(payload) == payload
+
+
+@pytest.mark.parametrize("failure", ["timeout", "denied", "malformed", "unknown", "duplicate"])
+def test_failed_service_probe_is_unavailable(failure: str) -> None:
+    def fake_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if failure == "timeout":
+            raise subprocess.TimeoutExpired(argv, 2)
+        if failure == "denied":
+            return subprocess.CompletedProcess(argv, 1, stdout="", stderr="private")
+        line = "docker.service loaded active running Docker\n"
+        output = {
+            "unknown": "other.service loaded active running private",
+            "malformed": "docker.service loaded inactive dead",
+            "duplicate": line * 2,
+        }[failure]
+        return subprocess.CompletedProcess(argv, 0, stdout=output, stderr="")
+
+    payload = collect_inventory(run=fake_run, which=lambda _: None)
+    assert payload["services"] == {"access_status": "unavailable", "running": []}
+
+
+@pytest.mark.parametrize(
+    "services",
+    [
+        {"access_status": "ok", "running": ["other.service"]},
+        {"access_status": "ok", "running": [], "fields": []},
+        {"access_status": "ok", "running": ["docker.service"] * 2},
+        {"access_status": "ok", "running": [{}]},
+        {"access_status": "unavailable", "running": ["docker.service"]},
+        {"access_status": "partial", "running": []},
+    ],
+)
+def test_invalid_service_evidence_rejected(services: dict[str, object]) -> None:
+    payload = {**_valid_inventory_payload(), "schema_version": 2, "services": services}
+    with pytest.raises(ValueError):
         validate_inventory_payload(payload)

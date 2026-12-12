@@ -26,7 +26,8 @@ The structured result contains only:
 - root-filesystem total/used/free bytes;
 - Docker CLI/server availability;
 - bounded container name/image/status/ports/size rows when Docker access is already available;
-- bounded Docker storage summary rows.
+- bounded Docker storage summary rows;
+- in v2, the running subset of six fixed systemd service names.
 
 No environment variables, file contents, process command lines, credentials, mounts, labels, container environment, Docker inspect output, account data, or secret values are collected.
 
@@ -71,7 +72,7 @@ Load-average values are accepted only when they are finite, non-negative real nu
 
 ## Strict schema validation
 
-The inventory schema version must be an actual integer equal to `1`; booleans, floats, and strings are rejected even when Python equality would otherwise compare them equal to `1`. Docker container and storage rows must contain every required field with string values inside the configured bounds. Semantically required Docker row values and the Docker server version must contain at least one non-whitespace character; only fields that can legitimately be empty, such as container `ports`, allow an empty string. Missing fields, non-string values, malformed JSON, and truncated row sets degrade the Docker evidence to `partial_failure` instead of fabricating or stringifying values.
+The inventory schema version must be an actual integer equal to `1` (legacy) or `2` (current); booleans, floats, and strings are rejected even when Python equality would otherwise compare them equal to `1` (legacy) or `2` (current). Docker container and storage rows must contain every required field with string values inside the configured bounds. Semantically required Docker row values and the Docker server version must contain at least one non-whitespace character; only fields that can legitimately be empty, such as container `ports`, allow an empty string. Missing fields, non-string values, malformed JSON, and truncated row sets degrade the Docker evidence to `partial_failure` instead of fabricating or stringifying values.
 
 
 ## Authorization binding and memory failure semantics
@@ -95,3 +96,22 @@ Docker availability is state-dependent. `not_installed` requires no CLI, no serv
 Docker subprocess output is bounded while it is being consumed, not only after command completion. The production runner drains stdout and stderr incrementally, stores at most 256 KiB per stream, and terminates the command when the hard byte cap is exceeded. Timeouts remain capped at five seconds per Docker command. Oversized Docker output degrades inventory evidence instead of allowing unbounded in-memory buffering.
 
 Filesystem evidence is also relationally validated: the root filesystem total must be positive, neither used nor free bytes may exceed total bytes, and used plus free bytes may not exceed the reported total.
+
+## V2 service evidence
+
+The collector runs one read-only systemctl list-units query under the existing
+identity with a two-second timeout and the existing per-stream output cap.
+Only mcp-worker.service, docker.service, zulip.service, cybercore.service,
+cybercore-agent-a.service and cybercore-agent-b.service are eligible. These
+are candidate names. Descriptions and raw errors never enter the response.
+
+A services.access_status of "ok" means the query succeeded. services.running
+lists only positively observed loaded, active, running units. Missing rows do
+not establish absence or inactivity. A failed, denied or malformed query gives
+"unavailable" and an empty list. Service names alone never establish application
+health, independent identities, or successful message exchange.
+
+Upgrade validators before enabling v2 collection. V1 clients reject v2 results.
+V2 validators accept exact v1 payloads as legacy capacity evidence only.
+No service evidence is inferred from v1. The target, authorization, permissions,
+argument restrictions and existing 20-second operation timeout are unchanged.
