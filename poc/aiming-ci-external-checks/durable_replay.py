@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import re
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 DELIVERY = re.compile(r"[a-f0-9-]{36}\Z")
@@ -53,7 +54,7 @@ class DurableReplayStore:
         payload_hash = hashlib.sha256(payload).hexdigest()
         try:
             # Connections are per attempt; avoid shared mutable cursor state.
-            with sqlite3.connect(self.path, timeout=1.0, isolation_level=None) as conn:
+            with closing(sqlite3.connect(self.path, timeout=1.0, isolation_level=None)) as conn:
                 conn.execute("PRAGMA busy_timeout = 1000")
                 conn.execute("BEGIN IMMEDIATE")
                 conn.execute(SCHEMA)
