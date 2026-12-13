@@ -19,3 +19,10 @@ Status: **DRAFT / HOLD**. This branch is based on PR #189 at `943c5ced9e478fddae
 5. Obtain independent Eimy technical/security review bound to exact HEAD. No rule migration, status publication or merge without a separate gate.
 
 **Explicit limitations:** this is a code candidate, not an installed service. The initial local clone attempt in the ChatGPT execution container could not reach github.com (DNS); test success is **not claimed**. No secrets, production deployment, merge or ruleset modification performed.
+
+## Bounded output amendment (2026-12-13)
+
+- Docker CLI output now drains stdout and stderr concurrently with nonblocking selectors, max 1 MiB aggregate retained, and a monotonic timeout.
+- At overflow or timeout the Docker CLI process group is killed; the named container must independently be removed and its absence confirmed. If cleanup cannot be verified, execution stays HOLD.
+- Added regression cases for oversized stdout/stderr, sleeping CLI, valid dual-stream output, and invalid limits.
+- **No tests have been executed for this amended HEAD on an authorized sandbox.** This is a security candidate, not an E2E result or attestation. The source/origin check only compares strings; a trusted remote SHA check and immutable controller provenance still need implementation.
