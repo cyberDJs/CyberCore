@@ -119,7 +119,9 @@ class TestPreflight(unittest.TestCase):
                 return controller.subprocess.CompletedProcess(args, 0, b"success", b"")
             with patch.object(controller, "_git_verify"), patch.object(
                 controller, "_require_output"
-            ), patch.object(controller, "_exec", side_effect=fake_exec):
+            ), patch.object(controller, "_exec", side_effect=fake_exec), patch.object(
+                controller, "_exec_bounded", side_effect=fake_exec
+            ):
                 result = self.call(checkout=checkout, workspace=workspace)
                 self.assertEqual(result.verdict, "HOLD")
                 self.assertTrue(result.removed)
