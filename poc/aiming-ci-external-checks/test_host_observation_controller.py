@@ -84,6 +84,43 @@ class TestPreflight(unittest.TestCase):
                 with self.assertRaisesRegex(controller.ControllerHold, "remote_docker_context_forbidden"):
                     self.call(checkout=checkout, workspace=workspace)
 
+    def test_cleanup_daemon_failure_is_hold(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = pathlib.Path(directory)
+            checkout = workspace / "checkout"
+            checkout.mkdir()
+            (checkout / ".git").write_text("gitdir: /tmp/synthetic\\n")
+            def fake_exec(args, *, timeout):
+                if args[:3] == ["docker", "container", "ls"]:
+                    return controller.subprocess.CompletedProcess(args, 1, b"", b"daemon unavailable")
+                if args[:3] == ["docker", "rm", "-f"]:
+                    return controller.subprocess.CompletedProcess(args, 1, b"", b"already gone")
+                return controller.subprocess.CompletedProcess(args, 0, b"success", b"")
+            with patch.object(controller, "_git_verify"), patch.object(
+                controller, "_require_output"
+            ), patch.object(controller, "_exec", side_effect=fake_exec):
+                with self.assertRaisesRegex(controller.ControllerHold, "container_cleanup_unverified"):
+                    self.call(checkout=checkout, workspace=workspace)
+
+    def test_clean_success_still_hold(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = pathlib.Path(directory)
+            checkout = workspace / "checkout"
+            checkout.mkdir()
+            (checkout / ".git").write_text("gitdir: /tmp/synthetic\\n")
+            def fake_exec(args, *, timeout):
+                if args[:3] == ["docker", "container", "ls"]:
+                    return controller.subprocess.CompletedProcess(args, 0, b"", b"")
+                if args[:3] == ["docker", "rm", "-f"]:
+                    return controller.subprocess.CompletedProcess(args, 1, b"", b"already gone")
+                return controller.subprocess.CompletedProcess(args, 0, b"success", b"")
+            with patch.object(controller, "_git_verify"), patch.object(
+                controller, "_require_output"
+            ), patch.object(controller, "_exec", side_effect=fake_exec):
+                result = self.call(checkout=checkout, workspace=workspace)
+                self.assertEqual(result.verdict, "HOLD")
+                self.assertTrue(result.removed)
+
     def test_git_mismatch(self):
         result = controller.subprocess.CompletedProcess(["git"], 0, b"wrong\n", b"")
         with patch.object(controller, "_exec", return_value=result):
