@@ -59,7 +59,6 @@ def _require_output(args: list[str], wanted: bytes) -> None:
 def _git_verify(checkout: Path, sha: str, remote: str) -> None:
     prefix = ["git", "-C", str(checkout)]
     _require_output(prefix + ["rev-parse", "HEAD"], sha.encode())
-    _require_output(prefix + ["symbolic-ref", "-q", "HEAD"], b"") if False else None
     try:
         detached = _exec(prefix + ["symbolic-ref", "-q", "HEAD"], timeout=12)
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -125,9 +124,17 @@ def observe_once(*, checkout: Path, workspace: Path, expected_sha: str,
         # Cleanup must be independently checked, including after a timeout.
         try:
             cleanup = _exec(["docker", "rm", "-f", name], timeout=15)
-            inspection = _exec(["docker", "container", "inspect", name], timeout=15)
-            # docker rm may report absent because --rm already removed it.
-            removed = inspection.returncode != 0 and cleanup.returncode in (0, 1)
+            inspection = _exec(
+                ["docker", "container", "ls", "-a", "--filter",
+                 "name=^/" + name + "$", "--format", "{{.ID}}"], timeout=15
+            )
+            # Require a responsive Docker daemon and a confirmed empty listing.
+            # An inspect failure alone is not proof of removal.
+            removed = (
+                cleanup.returncode in (0, 1)
+                and inspection.returncode == 0
+                and inspection.stdout.strip() == b""
+            )
         except (OSError, subprocess.TimeoutExpired):
             removed = False
     if not removed:
