@@ -9,7 +9,10 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import selectors
+import signal
 import subprocess
+import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,6 +48,89 @@ def _exec(args: list[str], *, timeout: int) -> subprocess.CompletedProcess[bytes
            "DOCKER_CONFIG": "/nonexistent"}
     return subprocess.run(args, shell=False, stdin=subprocess.DEVNULL,
                           capture_output=True, timeout=timeout, env=env, check=False)
+
+
+
+def _exec_bounded(args: list[str], *, timeout: int, max_bytes: int = MAX_LOG) -> subprocess.CompletedProcess[bytes]:
+    """Drain BOTH pipes concurrently; never hold more than max_bytes in RAM.
+
+    On timeout or overflow, terminate the CLI process group and refuse evidence.
+    The Docker container itself is separately removed by observe_once's finally.
+    """
+    if type(timeout) is not int or timeout < 1:
+        raise ControllerHold("invalid_capture_timeout")
+    if type(max_bytes) is not int or not 1 <= max_bytes <= MAX_LOG:
+        raise ControllerHold("invalid_capture_limit")
+    env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/nonexistent",
+           "LANG": "C", "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_CONFIG_GLOBAL": "/dev/null", "DOCKER_CONFIG": "/nonexistent"}
+    try:
+        proc = subprocess.Popen(
+            args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, shell=False, env=env, start_new_session=True,
+        )
+    except OSError as exc:
+        raise ControllerHold("capture_process_unavailable") from exc
+    stdout = bytearray()
+    stderr = bytearray()
+    failure = None
+    deadline = time.monotonic() + timeout
+    try:
+        with selectors.DefaultSelector() as selector:
+            for stream, label in ((proc.stdout, "stdout"), (proc.stderr, "stderr")):
+                if stream is None:
+                    raise ControllerHold("capture_pipe_missing")
+                os.set_blocking(stream.fileno(), False)
+                selector.register(stream, selectors.EVENT_READ, label)
+            while selector.get_map():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    failure = "capture_timeout"
+                    break
+                events = selector.select(min(remaining, 0.25))
+                for key, _ in events:
+                    try:
+                        chunk = os.read(key.fileobj.fileno(), 65536)
+                    except BlockingIOError:
+                        continue
+                    if not chunk:
+                        selector.unregister(key.fileobj)
+                        continue
+                    target = stdout if key.data == "stdout" else stderr
+                    available = max_bytes - len(stdout) - len(stderr)
+                    if len(chunk) > available:
+                        # Keep only a bounded prefix for diagnosis; never claim complete logs.
+                        target.extend(chunk[:max(available, 0)])
+                        failure = "capture_limit_exceeded"
+                        break
+                    target.extend(chunk)
+                if failure:
+                    break
+        if not failure:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                failure = "capture_timeout"
+            else:
+                try:
+                    proc.wait(timeout=remaining)
+                except subprocess.TimeoutExpired:
+                    failure = "capture_timeout"
+        if failure:
+            raise ControllerHold(failure)
+        return subprocess.CompletedProcess(args, proc.returncode, bytes(stdout), bytes(stderr))
+    finally:
+        if proc.poll() is None:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        try:
+            proc.wait(timeout=3)
+        except subprocess.TimeoutExpired as exc:
+            raise ControllerHold("capture_process_cleanup_unverified") from exc
+        for stream in (proc.stdout, proc.stderr):
+            if stream is not None:
+                stream.close()
 
 
 def _require_output(args: list[str], wanted: bytes) -> None:
@@ -113,13 +199,13 @@ def observe_once(*, checkout: Path, workspace: Path, expected_sha: str,
     log = b""
     failure = None
     try:
-        result = _exec(cmd, timeout=timeout_seconds)
+        result = _exec_bounded(cmd, timeout=timeout_seconds)
         exit_code = result.returncode
         log = result.stdout + b"\n" + result.stderr
         if len(log) > MAX_LOG:
             failure = "log_size_exceeded"
-    except (OSError, subprocess.TimeoutExpired):
-        failure = "execution_unavailable_or_timeout"
+    except (OSError, subprocess.TimeoutExpired, ControllerHold) as exc:
+        failure = "execution_unavailable_or_timeout:" + type(exc).__name__
     finally:
         # Cleanup must be independently checked, including after a timeout.
         try:
