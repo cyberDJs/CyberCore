@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import pathlib
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -98,7 +99,9 @@ class TestPreflight(unittest.TestCase):
                 return controller.subprocess.CompletedProcess(args, 0, b"success", b"")
             with patch.object(controller, "_git_verify"), patch.object(
                 controller, "_require_output"
-            ), patch.object(controller, "_exec", side_effect=fake_exec):
+            ), patch.object(controller, "_exec", side_effect=fake_exec), patch.object(
+                controller, "_exec_bounded", side_effect=fake_exec
+            ):
                 with self.assertRaisesRegex(controller.ControllerHold, "container_cleanup_unverified"):
                     self.call(checkout=checkout, workspace=workspace)
 
@@ -120,6 +123,41 @@ class TestPreflight(unittest.TestCase):
                 result = self.call(checkout=checkout, workspace=workspace)
                 self.assertEqual(result.verdict, "HOLD")
                 self.assertTrue(result.removed)
+
+    def test_bounded_capture_rejects_large_stdout(self):
+        with self.assertRaisesRegex(controller.ControllerHold, "capture_limit_exceeded"):
+            controller._exec_bounded(
+                [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'x'*131072)"],
+                timeout=5, max_bytes=2048,
+            )
+
+    def test_bounded_capture_rejects_large_stderr(self):
+        with self.assertRaisesRegex(controller.ControllerHold, "capture_limit_exceeded"):
+            controller._exec_bounded(
+                [sys.executable, "-c", "import sys; sys.stderr.buffer.write(b'x'*131072)"],
+                timeout=5, max_bytes=1024,
+            )
+
+    def test_bounded_capture_timeout(self):
+        with self.assertRaisesRegex(controller.ControllerHold, "capture_timeout"):
+            controller._exec_bounded(
+                [sys.executable, "-c", "import time; time.sleep(10)"],
+                timeout=1, max_bytes=1024,
+            )
+
+    def test_bounded_capture_success_preserves_streams(self):
+        result = controller._exec_bounded(
+            [sys.executable, "-c",
+             "import sys; print('ok'); print('warning', file=sys.stderr)"],
+            timeout=5, max_bytes=1024,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.strip(), b"ok")
+        self.assertEqual(result.stderr.strip(), b"warning")
+
+    def test_bounded_capture_rejects_invalid_limit(self):
+        with self.assertRaisesRegex(controller.ControllerHold, "invalid_capture_limit"):
+            controller._exec_bounded([sys.executable, "-c", "pass"], timeout=5, max_bytes=0)
 
     def test_git_mismatch(self):
         result = controller.subprocess.CompletedProcess(["git"], 0, b"wrong\n", b"")
