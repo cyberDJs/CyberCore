@@ -4,6 +4,9 @@ import os
 from pathlib import Path
 import threading
 import time
+from unittest.mock import patch
+
+import pytest
 
 from cybercore.communication.contracts import TrustedActor
 from cybercore.mcp.room_broker import RoomBroker
@@ -202,6 +205,15 @@ def test_broker_peer_uid_gate_accepts_matching_uid(tmp_path: Path) -> None:
         assert client.actor.actor_id == "chatgpt:johnny-work"
     finally:
         broker.stop()
+
+
+def test_broker_eof_before_response_is_connection_failure(tmp_path: Path) -> None:
+    with patch("cybercore.mcp.room_broker_client.socket.socket") as socket_factory:
+        client = socket_factory.return_value.__enter__.return_value
+        stream = client.makefile.return_value.__enter__.return_value
+        stream.readline.return_value = b""
+        with pytest.raises(RuntimeError, match="broker connection failed or was rejected"):
+            BrokerRoomBackend(tmp_path / "room.sock")
 
 
 def test_broker_peer_uid_gate_rejects_mismatched_uid(tmp_path: Path) -> None:

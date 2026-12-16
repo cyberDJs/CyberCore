@@ -46,7 +46,9 @@ class BrokerRoomBackend:
                     line = stream.readline(_MAX_RESPONSE_BYTES + 1)
         except OSError as exc:
             raise RuntimeError("broker connection failed or was rejected") from exc
-        if not line or len(line) > _MAX_RESPONSE_BYTES:
+        if not line:
+            raise RuntimeError("broker connection failed or was rejected")
+        if len(line) > _MAX_RESPONSE_BYTES:
             raise RuntimeError("broker returned no valid response")
         response = json.loads(line)
         if not isinstance(response, dict) or response.get("ok") is not True:
