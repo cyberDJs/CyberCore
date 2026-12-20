@@ -1,5 +1,6 @@
 """Local-only atomic CAS witness mock. Not rollback-resistant attestation."""
 import sqlite3
+from contextlib import closing
 import tempfile
 import threading
 import unittest
@@ -88,7 +89,7 @@ class CASCandidateTests(unittest.TestCase):
 
     def test_db_owner_can_rewrite_history_is_not_secure(self):
         first=self.commit()
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             db.execute("DELETE FROM candidate_anchor")
             db.commit()
         # A local attacker who can rewrite SQLite can restart from genesis.

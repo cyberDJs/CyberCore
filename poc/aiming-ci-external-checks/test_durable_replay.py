@@ -2,6 +2,7 @@
 
 import concurrent.futures
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -83,7 +84,7 @@ class DurableReplayTests(unittest.TestCase):
         # Even a successfully stored delivery has no ability to validate HMAC
         # or authorize a GitHub App status; store holds only digest records.
         self.assertTrue(self.store().reserve_verified(ID, b"untrusted bytes"))
-        with sqlite3.connect(self.path) as conn:
+        with closing(sqlite3.connect(self.path)) as conn, conn:
             row = conn.execute("SELECT delivery_hash, payload_sha256 FROM deliveries").fetchone()
         self.assertEqual(len(row[0]), 64)
         self.assertEqual(len(row[1]), 64)
