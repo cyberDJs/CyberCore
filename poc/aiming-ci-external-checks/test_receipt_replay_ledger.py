@@ -2,6 +2,7 @@
 
 import hashlib
 import sqlite3
+from contextlib import closing
 import tempfile
 import threading
 import unittest
@@ -71,7 +72,7 @@ class ReplayLedgerTests(unittest.TestCase):
         result = consume_verified_local_receipt(**self.args())
         self.assertEqual(result.verdict, "HOLD")
         self.assertEqual(result.reason, "signed_consistency_consumed_still_not_attested")
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             row = db.execute(
                 "SELECT run_id,delivery_hash,attempt FROM consumed_local_receipts"
             ).fetchone()
@@ -99,7 +100,7 @@ class ReplayLedgerTests(unittest.TestCase):
         self.assertEqual(consume_verified_local_receipt(**self.args()).verdict, "HOLD")
         result = consume_verified_local_receipt(**self.args(run_id="operator-run-0002", attempt=2))
         self.assertEqual(result.verdict, "HOLD")
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             self.assertEqual(
                 db.execute("SELECT COUNT(*) FROM consumed_local_receipts").fetchone()[0], 2
             )

@@ -64,8 +64,12 @@ class TransactionalOutbox:
 
     def _connect(self):
         conn = sqlite3.connect(self.path, timeout=1, isolation_level=None)
-        conn.execute("PRAGMA busy_timeout = 1000")
-        conn.execute("PRAGMA synchronous = FULL")
+        try:
+            conn.execute("PRAGMA busy_timeout = 1000")
+            conn.execute("PRAGMA synchronous = FULL")
+        except BaseException:
+            conn.close()
+            raise
         return conn
 
     def reserve(

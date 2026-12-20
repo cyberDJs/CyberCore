@@ -1,6 +1,7 @@
 """Synthetic transactional receipt tests; no host Docker or GitHub access."""
 
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -59,7 +60,7 @@ class LocalReceiptTests(unittest.TestCase):
         self.assertEqual(self.finish().verdict, "HOLD")
         self.assertEqual(self.worker.counts()["done"], 1)
         self.assertEqual(len(self.store.pending()), 0)
-        with sqlite3.connect(self.path) as conn:
+        with closing(sqlite3.connect(self.path)) as conn, conn:
             receipt = conn.execute(
                 "SELECT source_sha, image_id, local_decision FROM local_execution_receipts"
             ).fetchone()
@@ -94,7 +95,7 @@ class LocalReceiptTests(unittest.TestCase):
         self.assertEqual(self.finish(self.result(code=1)).verdict, "HOLD")
         self.assertEqual(self.worker.counts()["pending"], 1)
         self.assertEqual(len(self.store.pending()), 1)
-        with sqlite3.connect(self.path) as conn:
+        with closing(sqlite3.connect(self.path)) as conn, conn:
             self.assertEqual(
                 conn.execute("SELECT COUNT(*) FROM local_execution_receipts").fetchone()[0],
                 0,
@@ -123,7 +124,7 @@ class LocalReceiptTests(unittest.TestCase):
             self.finish(interrupt_before_commit=True)
         self.assertEqual(self.worker.counts()["leased"], 1)
         self.assertEqual(len(self.store.pending()), 1)
-        with sqlite3.connect(self.path) as conn:
+        with closing(sqlite3.connect(self.path)) as conn, conn:
             exists = conn.execute(
                 "SELECT name FROM sqlite_master WHERE name='local_execution_receipts'"
             ).fetchone()
@@ -162,7 +163,7 @@ class LocalReceiptTests(unittest.TestCase):
 
     def test_no_trust_attestation_or_github_credentials_in_receipt(self):
         self.finish()
-        with sqlite3.connect(self.path) as conn:
+        with closing(sqlite3.connect(self.path)) as conn, conn:
             columns = {
                 x[1] for x in conn.execute("PRAGMA table_info(local_execution_receipts)").fetchall()
             }

@@ -214,8 +214,9 @@ class LeasedWorkerTests(unittest.TestCase):
         self.enqueue()
         # Simulate legacy acknowledgement or restoration with no claims table.
         import sqlite3
+        from contextlib import closing
 
-        with sqlite3.connect(self.path) as conn:
+        with closing(sqlite3.connect(self.path)) as conn, conn:
             conn.execute("UPDATE ingress_outbox SET state='acknowledged' WHERE state='pending'")
         self.assertIsNone(self.worker.claim(now_seconds=100))
         self.assertEqual(self.worker.counts(), {})
