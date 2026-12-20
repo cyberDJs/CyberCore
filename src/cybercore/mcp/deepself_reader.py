@@ -34,7 +34,12 @@ class DeepSelfReader:
                 "per_page": 20,
             },
         )
-        if not isinstance(result, Mapping):
+        if (
+            not isinstance(result, Mapping)
+            or "error" in result
+            or result.get("ok", True) is not True
+            or result.get("isError", False) is not False
+        ):
             raise RuntimeError("invalid upstream result")
         items = result.get("items")
         if not isinstance(items, list) or len(items) > 20:
