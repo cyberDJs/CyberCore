@@ -1,4 +1,4 @@
-"""Candidate private DeepSELF read boundary; no transport or activation."""
+"""Candidate private DeepSELF read boundary; no activation."""
 
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -23,7 +23,7 @@ class DeepSelfReader:
         self._enabled = enabled
 
     def list_tasks(self, *, trusted_identity: str) -> dict[str, Any]:
-        if not self._enabled or trusted_identity != PERSONAL:
+        if self._enabled is not True or trusted_identity != PERSONAL:
             raise PermissionError("DeepSELF access denied")
         result = self._call(
             "tasks_list",
@@ -34,8 +34,10 @@ class DeepSelfReader:
                 "per_page": 20,
             },
         )
+        if not isinstance(result, Mapping):
+            raise RuntimeError("invalid upstream result")
         items = result.get("items")
-        if not isinstance(items, list):
+        if not isinstance(items, list) or len(items) > 20:
             raise RuntimeError("invalid upstream result")
         output = []
         for item in items:
@@ -45,6 +47,14 @@ class DeepSelfReader:
                 or item["project_id"] not in self._projects
             ):
                 raise PermissionError("upstream project scope mismatch")
+            if (
+                type(item.get("id")) is not int
+                or item["id"] <= 0
+                or type(item.get("title")) is not str
+                or type(item.get("priority", 0)) is not int
+                or (item.get("due_date") is not None and type(item["due_date"]) is not str)
+            ):
+                raise RuntimeError("invalid task fields")
             output.append(
                 {
                     k: item[k]
@@ -52,4 +62,7 @@ class DeepSelfReader:
                     if k in item
                 }
             )
-        return {"items": output, "total": result.get("total", len(output))}
+        total = result.get("total", len(output))
+        if type(total) is not int or total < len(output):
+            raise RuntimeError("invalid upstream total")
+        return {"items": output, "total": total}

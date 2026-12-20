@@ -9,3 +9,22 @@ Only fixed read-only Vikunja operations are allowed. Project IDs must be selecte
 Acceptance: disabled by default; deny unknown identity, wrong Unix peer, cross-project data, write calls and upstream errors. Test with synthetic data before live integration. Verify separate workspace authorization and transport; no bypass of workspace controls. Existing Room and AIMING CI unchanged. No deployment or merge authorized by this document.
 
 Rollback: discard candidate branch or disable the separate private runtime. No production changes are needed for development.
+
+## Private transport candidate
+
+Use a dedicated service account and a pre-created absolute 0700 directory under
+trusted parents. Only the authenticated Personal frontend may share this UID.
+The private listener requires explicit enablement and binds personal.sock (0600).
+For each connection serve_one checks the kernel peer UID and requires a trusted
+authentication callback bound to that connection. It must verify the separate
+workspace grant independently of request data. Never substitute a constant
+identity. Failure to resolve the peer or verify authorization denies access.
+
+Send exactly the ASCII bytes `tasks_list\n` and shut down the write half.
+Read one JSON line, capped at 256 KiB. No request parameters are accepted.
+The dedicated audit.log stores only timestamps and outcomes. An unavailable
+ledger blocks disclosure. Provision bounded upstream and authentication
+timeouts before use. The reader also requires explicit enablement.
+
+No live frontend authenticator, service startup or credentials are provisioned
+by this change. Keep disabled pending independent review and workspace approval.
